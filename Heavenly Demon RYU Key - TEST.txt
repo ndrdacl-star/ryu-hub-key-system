@@ -10697,6 +10697,7 @@ makeToggleRow(
 )
 
 do -- scope: frees local slots (Lua limit is 200)
+do -- isolated fake-name UI scope
 local fakeRow = makeInstance("Frame", {
 	LayoutOrder = 5,
 	Size = UDim2.new(1, 0, 0, 86),
@@ -10780,6 +10781,7 @@ resetFakeBtn.MouseButton1Click:Connect(function()
 	watchCharacterForNameSync(player.Character)
 	pushLog("Fake Name reset")
 end)
+end -- isolated fake-name UI scope
 
 local function getServerPlayerOptions()
 	local list = {}
