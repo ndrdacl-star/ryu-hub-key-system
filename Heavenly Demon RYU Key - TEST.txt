@@ -252,12 +252,12 @@ local CONFIG = {
 	SHOW_FPS_ENABLED      = false,
 	HIDE_NAME_ENABLED     = false,
 	FAKE_USERNAME         = "",
-	MIN_W                 = 420,
-	MIN_H                 = 265,
-	SMALL_W               = 460,
-	SMALL_H               = 300,
-	DEFAULT_W             = 600,
-	DEFAULT_H             = 385,
+	MIN_W                 = 340,
+	MIN_H                 = 300,
+	SMALL_W               = 560,
+	SMALL_H               = 400,
+	DEFAULT_W             = 760,
+	DEFAULT_H             = 520,
 }
 
 -- Optional Psychic grind spot for Auto Sath Quest (below the 1M area). Appended as the LAST stat option so every
@@ -3830,17 +3830,18 @@ round(win, 22)
 
 -- Scale the complete window on touch devices so every edge and header button stays reachable.
 do
+	-- Keep the interface physically wide on desktop, but resize the window itself
+	-- to the available viewport on phones instead of shrinking every control.
 	local scaleObject = makeInstance("UIScale", { Scale = 1 }, win)
 	local function updateMobileScale()
 		local camera = workspace.CurrentCamera
 		local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
-		if UserInputService.TouchEnabled then
-			local fitX = math.max(1, viewport.X - 24) / CONFIG.DEFAULT_W
-			local fitY = math.max(1, viewport.Y - 24) / CONFIG.DEFAULT_H
-			scaleObject.Scale = math.clamp(math.min(1, fitX, fitY), 0.45, 1)
-		else
-			scaleObject.Scale = 1
-		end
+		scaleObject.Scale = 1
+		local availableW = math.max(CONFIG.MIN_W, viewport.X - 20)
+		local availableH = math.max(CONFIG.MIN_H, viewport.Y - 20)
+		local targetW = math.min(CONFIG.DEFAULT_W, availableW)
+		local targetH = math.min(CONFIG.DEFAULT_H, availableH)
+		win.Size = UDim2.fromOffset(targetW, targetH)
 	end
 	updateMobileScale()
 	local camera = workspace.CurrentCamera
@@ -4247,6 +4248,23 @@ local rightPane = makeInstance("Frame", {
 	BackgroundTransparency = 1,
 	ZIndex = 5,
 }, win)
+
+-- Responsive two-column shell: compact navigation on narrow touch screens,
+-- wider navigation on desktop/tablet. Content always keeps a usable width.
+do
+	local function updatePaneLayout()
+		local camera = workspace.CurrentCamera
+		local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
+		local compact = viewport.X < 560
+		local sidebarWidth = compact and 108 or 152
+		sidebar.Size = UDim2.new(0, sidebarWidth, 1, -56)
+		rightPane.Position = UDim2.fromOffset(sidebarWidth + 16, 50)
+		rightPane.Size = UDim2.new(1, -(sidebarWidth + 26), 1, -58)
+	end
+	updatePaneLayout()
+	local camera = workspace.CurrentCamera
+	if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(updatePaneLayout) end
+end
 
 local pageTitleLbl = makeInstance("TextLabel", {
 	Size = UDim2.new(1, 0, 0, 24),
