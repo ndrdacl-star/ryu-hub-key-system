@@ -10621,7 +10621,7 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 		if not trackedModel then
 			CONFIG._NPC_INSTANT_TRACKED_MODEL = targetModel
 			CONFIG._NPC_INSTANT_TRACKED_HUM = targetModel:FindFirstChildOfClass("Humanoid")
-		elseif CONFIG.NPC_INSTANT_TP and CONFIG._NPC_INSTANT_DEATH_PENDING and targetModel ~= trackedModel then
+		elseif CONFIG.NPC_INSTANT_TP and not multiNpcState.enabled and CONFIG._NPC_INSTANT_DEATH_PENDING and targetModel ~= trackedModel then
 			-- The previous NPC died and this is its replacement: teleport once, then track the replacement.
 			local standOff = targetPart.Position - (targetPart.CFrame.LookVector * 7) + Vector3.new(0, 2, 0)
 			teleportOnceToPosition(standOff, true)
