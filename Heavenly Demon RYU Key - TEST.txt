@@ -13812,10 +13812,13 @@ do
 				local hum = other.Character and other.Character:FindFirstChildOfClass("Humanoid")
 				if pos and hum and hum.Health > 0 then
 					local distance = (pos - myPos).Magnitude
-					genv.RYU_HUB_AFK_STATE.lastReputationSeenAt = os.clock()
-					genv.RYU_HUB_AFK_STATE.lastReputationTarget = other.Name
 					genv.RYU_HUB_AFK_STATE.lastReputationDistance = math.floor(distance + 0.5)
-					return other, distance
+					-- Detection band requested for this feature: 200–300 studs.
+					if distance >= 200 and distance <= 300 then
+						genv.RYU_HUB_AFK_STATE.lastReputationSeenAt = os.clock()
+						genv.RYU_HUB_AFK_STATE.lastReputationTarget = other.Name
+						return other, distance
+					end
 				end
 			end
 		end
