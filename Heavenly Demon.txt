@@ -2192,7 +2192,7 @@ do
 	local moveBindActive, currentFlyMove, activeMoveAlive = false, Vector3.zero, nil
 	local FORWARD_BIND = "RYUFlyForward"
 
-	local function setStick(on, direction)
+	local function setStick(on, direction, strength)
 		if on then
 			if not stickPoint then
 				local frame, gui = findTouchControl("DynamicThumbstickFrame", "ThumbstickFrame")
@@ -2205,7 +2205,8 @@ do
 			end
 			local dir = direction or Vector2.new(0, -1)
 			if dir.Magnitude < 0.05 then dir = Vector2.new(0, -1) end
-			local target = stickOrigin + dir.Unit * 90
+			local power = math.clamp(strength or 1, 0.18, 1)
+			local target = stickOrigin + dir.Unit * 90 * power
 			if (target - stickPoint).Magnitude > 2 then
 				sendTouch(1, target.X, target.Y)
 				stickPoint = target
@@ -2577,13 +2578,18 @@ do
 	local CAMERA_BIND = "RYUFlyCamera"
 
 	local function startCamera(hrp)
-		camDir = workspace.CurrentCamera.CFrame.LookVector
-		RunService:BindToRenderStep(CAMERA_BIND, Enum.RenderPriority.Camera.Value + 1, function()
-			local cam = workspace.CurrentCamera
+		local cam = workspace.CurrentCamera
+		camDir = cam.CFrame.LookVector
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.CameraSubject = nil
+		RunService:UnbindFromRenderStep(CAMERA_BIND)
+		RunService:BindToRenderStep(CAMERA_BIND, Enum.RenderPriority.Last.Value, function()
+			local activeCam = workspace.CurrentCamera
 			if not (camDir and hrp.Parent) then return end
-			cam.CameraType = Enum.CameraType.Scriptable
-			local pos = hrp.Position - camDir * 16
-			cam.CFrame = CFrame.lookAt(pos, pos + camDir)
+			activeCam.CameraType = Enum.CameraType.Scriptable
+			activeCam.CameraSubject = nil
+			local pos = hrp.Position - camDir * 16 + Vector3.new(0, 3, 0)
+			activeCam.CFrame = CFrame.lookAt(pos, hrp.Position + camDir * 8)
 		end)
 	end
 
@@ -2728,7 +2734,10 @@ do
 				local flatRight = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z)
 				if flatMove.Magnitude > 0.05 and flatLook.Magnitude > 0.05 and flatRight.Magnitude > 0.05 then
 					local heading = flatMove.Unit
-					setStick(true, Vector2.new(heading:Dot(flatRight.Unit), -heading:Dot(flatLook.Unit)))
+					-- Ease off the mobile stick on the final approach instead of holding full thrust.
+					local approachRange = math.max(70, speed * 0.45)
+					local throttle = math.clamp(dist / approachRange, 0.2, 1)
+					setStick(true, Vector2.new(heading:Dot(flatRight.Unit), -heading:Dot(flatLook.Unit)), throttle)
 				end
 			end
 
