@@ -4741,73 +4741,207 @@ do
 
 	local afkPanel = makeInstance("Frame", {
 		Name = "AFKStatusPanel", AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(330, 218),
+		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(450, 270),
 		BackgroundColor3 = Color3.fromRGB(10, 9, 12), BorderSizePixel = 0,
 		Visible = false, Active = true, ZIndex = 9010,
 	}, gui)
 	round(afkPanel, 16)
 	border(afkPanel, Color3.fromRGB(150, 38, 51), 1.5, 0.04)
+	local afkPanelScale = makeInstance("UIScale", { Scale = 1 }, afkPanel)
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 22),
+		BackgroundTransparency = 1, Text = "HEAVENLY DEMON CULT  •  CULT STATUS",
+		TextColor3 = Color3.fromRGB(224, 178, 91), TextSize = 13, Font = Enum.Font.GothamBlack,
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9011,
+	}, afkPanel)
 	makeInstance("Frame", {
 		Position = UDim2.fromOffset(14, 38), Size = UDim2.new(1, -28, 0, 2),
 		BackgroundColor3 = Color3.fromRGB(176, 43, 58), BorderSizePixel = 0, ZIndex = 9011,
 	}, afkPanel)
 
-	makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 22),
-		BackgroundTransparency = 1, Text = "HEAVENLY DEMON CULT",
-		TextColor3 = Color3.fromRGB(224, 178, 91), TextSize = 13, Font = Enum.Font.GothamBlack,
-		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9011,
+	local profileCard = makeInstance("Frame", {
+		Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(142, 204),
+		BackgroundColor3 = Color3.fromRGB(20, 16, 20), BorderSizePixel = 0, ZIndex = 9011,
 	}, afkPanel)
+	round(profileCard, 10)
+	border(profileCard, Color3.fromRGB(111, 42, 51), 1, 0.25)
+	local avatarViewport = makeInstance("ViewportFrame", {
+		Name = "AFKCharacterPreview", Position = UDim2.fromOffset(6, 6),
+		Size = UDim2.new(1, -12, 0, 112), BackgroundColor3 = Color3.fromRGB(12, 10, 14),
+		BorderSizePixel = 0, ZIndex = 9012,
+	}, profileCard)
+	round(avatarViewport, 8)
+	local avatarWorld = makeInstance("WorldModel", { Name = "PreviewWorld" }, avatarViewport)
+	local avatarCamera = makeInstance("Camera", { Name = "PreviewCamera" }, avatarViewport)
+	avatarViewport.CurrentCamera = avatarCamera
+	local afkTitleStatus = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(7, 122), Size = UDim2.new(1, -14, 0, 17),
+		BackgroundTransparency = 1, Text = "TITLE: --", TextColor3 = Color3.fromRGB(224, 178, 91),
+		TextSize = 9, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9012,
+	}, profileCard)
 
-	local farmStatusCard = makeInstance("Frame", {
-		Position = UDim2.fromOffset(14, 49), Size = UDim2.new(1, -28, 0, 39),
-		BackgroundColor3 = Color3.fromRGB(25, 17, 21), BorderSizePixel = 0, ZIndex = 9011,
-	}, afkPanel)
-	round(farmStatusCard, 8)
-	border(farmStatusCard, Color3.fromRGB(100, 35, 45), 1, 0.25)
 
-	makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(9, 4), Size = UDim2.new(1, -18, 0, 10),
-		BackgroundTransparency = 1, Text = "CURRENT FARM",
-		TextColor3 = Color3.fromRGB(190, 145, 83), TextSize = 8, Font = Enum.Font.GothamBlack,
-		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9012,
-	}, farmStatusCard)
-	local afkRunStatus = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(9, 16), Size = UDim2.new(1, -18, 0, 18),
-		BackgroundTransparency = 1, Text = "WAITING",
-		TextColor3 = Color3.fromRGB(242, 235, 226), TextSize = 10, Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, ZIndex = 9012,
-	}, farmStatusCard)
 
-	local afkStatValueLabels = {}
-	local afkStatCards = {
-		{ "FS", "FIST STRENGTH", 14, 96 },
-		{ "BT", "BODY TOUGHNESS", 118, 96 },
-		{ "PSY", "PSYCHIC", 222, 96 },
-		{ "MS", "MOVEMENT SPEED", 66, 148 },
-		{ "JF", "JUMP FORCE", 170, 148 },
+	local statRows = {}
+	local statInfo = {
+		{ "FS", "FIST STRENGTH", "👊" }, { "BT", "BODY TOUGHNESS", "🛡️" },
+		{ "PSY", "PSYCHIC", "🔮" }, { "MS", "MOVEMENT SPEED", "🏃" }, { "JF", "JUMP FORCE", "🦘" },
 	}
-	for _, info in ipairs(afkStatCards) do
-		local key, label, x, y = info[1], info[2], info[3], info[4]
+	for i, info in ipairs(statInfo) do
 		local card = makeInstance("Frame", {
-			Name = "AFKStat_" .. key, Position = UDim2.fromOffset(x, y),
-			Size = UDim2.fromOffset(94, 43), BackgroundColor3 = Color3.fromRGB(22, 19, 23),
+			Name = "AFKStat_" .. info[1], Position = UDim2.fromOffset(168, 50 + (i - 1) * 40),
+			Size = UDim2.new(1, -182, 0, 34), BackgroundColor3 = Color3.fromRGB(22, 19, 23),
 			BorderSizePixel = 0, ZIndex = 9011,
 		}, afkPanel)
-		round(card, 8)
+		round(card, 7)
 		border(card, Color3.fromRGB(111, 42, 51), 1, 0.32)
 		makeInstance("TextLabel", {
-			Position = UDim2.fromOffset(7, 5), Size = UDim2.new(1, -14, 0, 11),
-			BackgroundTransparency = 1, Text = label, TextColor3 = Color3.fromRGB(190, 145, 83),
-			TextSize = 7, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.fromOffset(7, 5), Size = UDim2.fromOffset(22, 24),
+			BackgroundTransparency = 1, Text = info[3], TextSize = 15, Font = Enum.Font.GothamBold,
+			ZIndex = 9012,
+		}, card)
+		makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(32, 3), Size = UDim2.new(0.48, -30, 0, 11),
+			BackgroundTransparency = 1, Text = info[2], TextColor3 = Color3.fromRGB(190, 145, 83),
+			TextSize = 7, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9012,
 		}, card)
-		afkStatValueLabels[key] = makeInstance("TextLabel", {
-			Position = UDim2.fromOffset(7, 17), Size = UDim2.new(1, -14, 0, 21),
+		local valueLabel = makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(32, 14), Size = UDim2.new(0.48, -30, 0, 16),
 			BackgroundTransparency = 1, Text = "--", TextColor3 = Color3.fromRGB(245, 239, 231),
-			TextSize = 13, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left,
+			TextSize = 11, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9012,
 		}, card)
+		local percentLabel = makeInstance("TextLabel", {
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -7, 0, 4),
+			Size = UDim2.fromOffset(64, 12), BackgroundTransparency = 1, Text = "0.0%",
+			TextColor3 = Color3.fromRGB(230, 190, 111), TextSize = 9, Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 9012,
+		}, card)
+		local barBack = makeInstance("Frame", {
+			Position = UDim2.new(0.54, 0, 0, 20), Size = UDim2.new(0.46, -9, 0, 6),
+			BackgroundColor3 = Color3.fromRGB(48, 39, 43), BorderSizePixel = 0, ZIndex = 9012,
+		}, card)
+		round(barBack, 4)
+		local barFill = makeInstance("Frame", {
+			Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(190, 48, 64),
+			BorderSizePixel = 0, ZIndex = 9013,
+		}, barBack)
+		round(barFill, 4)
+		statRows[info[1]] = { value = valueLabel, percent = percentLabel, fill = barFill }
+	end
+	local afkRunStatus = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(168, 255), Size = UDim2.new(1, -182, 0, 13),
+		BackgroundTransparency = 1, Text = "FARM: WAITING", TextColor3 = Color3.fromRGB(242, 235, 226),
+		TextSize = 8, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9011,
+	}, afkPanel)
+
+	local previewModel, previewBasePivot
+	local function refreshAvatarPreview()
+		if not avatarViewport.Parent then return end
+		avatarWorld:ClearAllChildren()
+		previewModel, previewBasePivot = nil, nil
+		local character = player.Character
+		if not character then return end
+		local ok, clone = pcall(function()
+			character.Archivable = true
+			for _, descendant in ipairs(character:GetDescendants()) do
+				pcall(function() descendant.Archivable = true end)
+			end
+			return character:Clone()
+		end)
+		if not ok or not clone then return end
+		local auraPartCount = 0
+		for _, obj in ipairs(clone:GetDescendants()) do
+			if obj:IsA("Script") or obj:IsA("LocalScript") then
+				obj:Destroy()
+			elseif obj:IsA("BasePart") then
+				obj.Anchored = true
+				obj.CanCollide = false
+				local node = obj
+				while node and node ~= clone do
+					if string.match(node.Name, "^SPTS_%u+_AURA$") then auraPartCount += 1; break end
+					node = node.Parent
+				end
+			end
+		end
+		clone.Parent = avatarWorld
+		-- Frame the body, not oversized aura hitboxes, while leaving room for the live aura effects.
+		local bodyParts = {}
+		for _, obj in ipairs(clone:GetDescendants()) do
+			if obj:IsA("BasePart") then
+				local node, isAura = obj, false
+				while node and node ~= clone do
+					if string.match(node.Name, "^SPTS_%u+_AURA$") then isAura = true; break end
+					node = node.Parent
+				end
+				if not isAura then table.insert(bodyParts, obj) end
+			end
+		end
+		local center, boxSize
+		if #bodyParts > 0 then
+			local minV, maxV
+			for _, part in ipairs(bodyParts) do
+				local half = part.Size * 0.5
+				for x = -1, 1, 2 do for y = -1, 1, 2 do for z = -1, 1, 2 do
+					local corner = part.CFrame:PointToWorldSpace(Vector3.new(half.X*x, half.Y*y, half.Z*z))
+					minV = minV and Vector3.new(math.min(minV.X,corner.X), math.min(minV.Y,corner.Y), math.min(minV.Z,corner.Z)) or corner
+					maxV = maxV and Vector3.new(math.max(maxV.X,corner.X), math.max(maxV.Y,corner.Y), math.max(maxV.Z,corner.Z)) or corner
+				end end end
+			end
+			center, boxSize = (minV + maxV) * 0.5, maxV - minV
+		else
+			local bodyCFrame, bodySize = clone:GetBoundingBox()
+			center, boxSize = bodyCFrame.Position, bodySize
+		end
+		local fov = 34
+		avatarCamera.FieldOfView = fov
+		local viewportSize = avatarViewport.AbsoluteSize
+		local aspect = math.max(viewportSize.X / math.max(viewportSize.Y, 1), 0.5)
+		local fitSize = math.max(boxSize.Y, boxSize.X / aspect, boxSize.Z) * 1.35
+		local distance = (fitSize * 0.5) / math.tan(math.rad(fov * 0.5)) + boxSize.Z * 0.5
+		avatarCamera.CFrame = CFrame.lookAt(center + Vector3.new(0, boxSize.Y * 0.035, distance), center)
+		if auraPartCount > 0 then pushLog("AFK preview: in-game aura copied") end
+		previewModel = clone
+		previewBasePivot = clone:GetPivot()
+	end
+
+	local function readOwnTitle()
+		local pg = player:FindFirstChildOfClass("PlayerGui")
+		if not pg then return nil end
+		local wanted = { [string.lower(player.Name)] = true, [string.lower(player.DisplayName)] = true }
+		for _, label in ipairs(pg:GetDescendants()) do
+			if label:IsA("TextLabel") or label:IsA("TextButton") then
+				local labelText = string.lower((label.Text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+				if wanted[labelText] then
+					local row = label.Parent
+					for _ = 1, 4 do
+						if not row then break end
+						for _, cell in ipairs(row:GetDescendants()) do
+							if cell ~= label and (cell:IsA("TextLabel") or cell:IsA("TextButton")) then
+								local candidate = (cell.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+								if candidate ~= "" and #candidate <= 32 then return candidate end
+							end
+						end
+						row = row.Parent
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function getNextStatMilestone(value)
+		for _, target in ipairs({ 1e3, 1e6, 1e9, 1e12, 1e15, 1e18, 1e21 }) do
+			if value < target then return target end
+		end
+		return nil
+	end
+	local function formatAfkStat(value)
+		if value == nil then return "--" end
+		return formatShortNumber(tonumber(value) or 0):gsub("QA", "Qa"):gsub("QI", "Qi"):gsub("SX", "Sx")
 	end
 
 	local afkToggle = makeInstance("TextButton", {
@@ -4850,16 +4984,93 @@ do
 		while gui.Parent and isCurrent() do
 			if afkState.enabled then
 				for _, key in ipairs({ "FS", "BT", "PSY", "MS", "JF" }) do
-					local value = readPlayerStatValue(key)
-					local valueLabel = afkStatValueLabels[key]
-					if valueLabel and valueLabel.Parent then
-						valueLabel.Text = value ~= nil and tostring(value) or "--"
+					local value = tonumber(readPlayerStatValue(key))
+					local row = statRows[key]
+					if row then
+						row.value.Text = formatAfkStat(value)
+						local target = value and getNextStatMilestone(value)
+						local pct = target and math.clamp((value / target) * 100, 0, 100) or (value and 100 or 0)
+						row.percent.Text = string.format("%.1f%%", pct)
+						row.fill.Size = UDim2.fromScale(pct / 100, 1)
 					end
 				end
+				local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800, 600)
+				local panelScale = math.clamp(math.min((viewport.X - 24) / 450, (viewport.Y - 24) / 270), 0.45, 1)
+				afkPanelScale.Scale = panelScale
+				task.wait(0.25)
+			else
+				task.wait(0.75)
 			end
-			task.wait(1)
 		end
 	end)
+
+	-- Mirror the live character pose into the viewport clone, then rotate the preview gently.
+	local function getJointPath(root, object)
+		local names = {}
+		local node = object
+		while node and node ~= root do
+			table.insert(names, 1, node.Name)
+			node = node.Parent
+		end
+		return table.concat(names, "/")
+	end
+	local function syncLiveCharacterPose()
+		local character = player.Character
+		if not character or not previewModel or not previewModel.Parent then return end
+		local cloneJoints = {}
+		for _, obj in ipairs(previewModel:GetDescendants()) do
+			if obj:IsA("Motor6D") then cloneJoints[getJointPath(previewModel, obj)] = obj end
+		end
+		for _, obj in ipairs(character:GetDescendants()) do
+			if obj:IsA("Motor6D") then
+				local cloneJoint = cloneJoints[getJointPath(character, obj)]
+				if cloneJoint then
+					cloneJoint.Transform = obj.Transform
+					cloneJoint.C0 = obj.C0
+					cloneJoint.C1 = obj.C1
+				end
+			end
+		end
+		-- Keep visible character part appearance in step with live gear/effects.
+		for _, obj in ipairs(character:GetDescendants()) do
+			if obj:IsA("BasePart") then
+				local clonePart = previewModel:FindFirstChild(obj.Name, true)
+				if clonePart and clonePart:IsA("BasePart") then
+					clonePart.Transparency = obj.Transparency
+					clonePart.Color = obj.Color
+					clonePart.Material = obj.Material
+				end
+			end
+		end
+	end
+	player.CharacterAdded:Connect(function(character)
+		character.DescendantAdded:Connect(function(descendant)
+			if descendant:IsA("Accessory") or descendant:IsA("Model") or descendant.Name:match("^SPTS_.*_AURA$") then
+				task.delay(0.35, function() if character == player.Character then refreshAvatarPreview() end end)
+			end
+		end)
+	end)
+	if player.Character then
+		player.Character.DescendantAdded:Connect(function(descendant)
+			if descendant:IsA("Accessory") or descendant.Name:match("^SPTS_.*_AURA$") then
+				task.delay(0.35, function() if player.Character then refreshAvatarPreview() end end)
+			end
+		end)
+	end
+	task.spawn(function()
+		local angle = 0
+		while gui.Parent and isCurrent() do
+			if previewModel and previewModel.Parent and previewBasePivot then
+				syncLiveCharacterPose()
+				angle = (angle + math.rad(1.1)) % (math.pi * 2)
+				local pivot = previewBasePivot
+				local center = pivot.Position
+				previewModel:PivotTo(CFrame.new(center) * CFrame.Angles(0, angle, 0) * CFrame.new(-center) * pivot)
+			end
+			task.wait(0.03)
+		end
+	end)
+end
 	-- Separate AFK Farm Settings window: remains available above the black overlay.
 	do
 		local settings = {
