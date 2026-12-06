@@ -202,6 +202,8 @@ local CONFIG = {
 	},
 	SPOT_OFFSET           = Vector3.new(0, 0, 0),
 	MAX_NPC_RANGE         = 800,
+	NPC_TWEEN_SPEED       = 65,
+	NPC_INSTANT_TP        = false,
 	NPC_SCAN_INTERVAL     = 0.35,
 	NPC_CACHE_REFRESH     = 1.75,
 
@@ -1971,10 +1973,16 @@ local function getSelectedStatOption()
 	return CONFIG.STAT_OPTIONS[selectedStatIndex] or CONFIG.STAT_OPTIONS[1]
 end
 
-local function teleportOnceToPosition(pos)
+local function teleportOnceToPosition(pos, instant)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if not (char and hrp and pos) then return end
+	if instant then
+		char:PivotTo(CFrame.new(pos) * hrp.CFrame.Rotation)
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		lastGrindPosition = pos
+		return
+	end
 	local dist = (hrp.Position - pos).Magnitude
 	if dist > 8 then
 		-- noclip only while moving, then restore collisions
@@ -2712,7 +2720,7 @@ do
 			local hrp = char:WaitForChild("HumanoidRootPart", 8)
 			local function wanted()
 				if target.Kind == "npc" then
-					return npcFarmEnabled and CONFIG.FLY_TO_NPC and not DT.enabled and getSelectedNpcSpot() == target.Ref
+					return npcFarmEnabled and CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and not DT.enabled and getSelectedNpcSpot() == target.Ref
 				end
 				return statFarmEnabled and CONFIG.FLY_TO_STAT and not DT.enabled
 					and (npcWasOn or not npcFarmEnabled) and getSelectedStatOption() == target.Ref
@@ -2744,9 +2752,6 @@ do
 					equipTrainingToolForCategory(target.Category)
 				else
 					QUEST_API.npcReady = true
-					if QUEST_API.lockNpcAim then
-						pcall(QUEST_API.lockNpcAim, target.Ref and target.Ref.Name or target.Name)
-					end
 				end
 				recordGrindState(spot, target.Name, nil)
 				status(target.Kind == "npc" and "Scanning" or "ON")
@@ -2835,7 +2840,7 @@ do
 				-- Enable noclip only after the game's double-jump flight has activated.
 				startTravelNoclip()
 				oldCamType = workspace.CurrentCamera.CameraType
-				if CONFIG.FLY_LOCK_CAMERA ~= false then
+				if target.Kind ~= "npc" and CONFIG.FLY_LOCK_CAMERA ~= false then
 					startCamera(hrp)
 				else
 					measureFlySpeed(hrp, alive) -- first trip only
@@ -2973,6 +2978,7 @@ do
 
 	-- afterDeath = wait a random NPC_DEATH_WAIT (5-15s) before flying back
 	QUEST_API.flyToNpc = function(afterDeath)
+		if CONFIG.NPC_INSTANT_TP then return end
 		local spot = getSelectedNpcSpot()
 		if not spot then return end
 		local t = targets[spot]
@@ -3153,7 +3159,7 @@ local function returnToSpot(info)
 	suppressSampleUntil = os.clock() + (info.Long and 14 or 6)
 
 	-- NPC farm: wait a random 5-15s after dying, then fly back (not a teleport)
-	if npcFarmEnabled and CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+	if npcFarmEnabled and CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 		QUEST_API.npcReady = false
 		QUEST_API.flyToNpc(not info.Long)
 		return
@@ -6171,7 +6177,7 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 				npcTargetStatus.Text = "Target: " .. spot.Name .. " (Flying...)"
 				QUEST_API.flyToNpc(false)
 			else
-				teleportOnceToPosition(pos)
+				teleportOnceToPosition(pos, CONFIG.NPC_INSTANT_TP)
 			end
 		end
 		pushLog("NPC Spot -> " .. spot.Name)
@@ -6233,6 +6239,33 @@ makeToggleRow(
 	end
 )
 
+-- Instant NPC travel option; scoped in its own block to avoid top-level local pressure.
+do
+	makeToggleRow(farmPage, 11, "⚡", "Instant NPC TP",
+		"Directly teleports to the selected NPC instead of tweening or flying.",
+		CONFIG.NPC_INSTANT_TP,
+		function(on)
+			CONFIG.NPC_INSTANT_TP = on == true
+				if npcFarmEnabled then
+					local spot = getSelectedNpcSpot()
+					local pos = spot.Position + CONFIG.SPOT_OFFSET
+					if CONFIG.NPC_INSTANT_TP then
+						if QUEST_API.cancelNpcTravel then pcall(QUEST_API.cancelNpcTravel) end
+						teleportOnceToPosition(pos, true)
+						QUEST_API.npcReady = true
+				elseif CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+					QUEST_API.npcReady = false
+					QUEST_API.flyToNpc(false)
+				else
+					teleportOnceToPosition(pos)
+					QUEST_API.npcReady = true
+				end
+			end
+			pushLog("Instant NPC TP: " .. (CONFIG.NPC_INSTANT_TP and "ON" or "OFF"))
+		end
+	)
+end
+
 makeToggleRow(farmPage, 6, "🕊", "Fly To NPC Spot",
 	"ON: fly to the NPC spot (waits 5-15s after dying, then flies back). OFF: teleport.",
 	CONFIG.FLY_TO_NPC,
@@ -6260,14 +6293,13 @@ QUEST_API.setNpcFarm = function(on)
 		local spot = getSelectedNpcSpot()
 		local pos = spot.Position + CONFIG.SPOT_OFFSET
 		recordGrindState(pos, spot.Name, nil)
-		if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+		if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 			QUEST_API.npcReady = false
 			npcTargetStatus.Text = "Target: " .. spot.Name .. " (Flying...)"
 			QUEST_API.flyToNpc(false)
 		else
-			teleportOnceToPosition(pos)
+			teleportOnceToPosition(pos, CONFIG.NPC_INSTANT_TP)
 			QUEST_API.npcReady = true
-			if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 			npcTargetStatus.Text = "Target: " .. spot.Name .. " (Scanning)"
 		end
 	else
@@ -11414,7 +11446,22 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 	end
 
 	local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
+	local trackedModel = CONFIG._NPC_INSTANT_TRACKED_MODEL
+	local trackedHum = CONFIG._NPC_INSTANT_TRACKED_HUM
+	local trackedDead = trackedModel ~= nil and (not trackedModel.Parent or (trackedHum and trackedHum.Health <= 0))
+	if trackedDead then CONFIG._NPC_INSTANT_DEATH_PENDING = true end
 	if targetModel and targetPart then
+		if not trackedModel then
+			CONFIG._NPC_INSTANT_TRACKED_MODEL = targetModel
+			CONFIG._NPC_INSTANT_TRACKED_HUM = targetModel:FindFirstChildOfClass("Humanoid")
+		elseif CONFIG.NPC_INSTANT_TP and CONFIG._NPC_INSTANT_DEATH_PENDING and targetModel ~= trackedModel then
+			local standOff = targetPart.Position - targetPart.CFrame.LookVector * 7 + Vector3.new(0, 2, 0)
+			teleportOnceToPosition(standOff, true)
+			QUEST_API.npcReady = true
+			CONFIG._NPC_INSTANT_TRACKED_MODEL = targetModel
+			CONFIG._NPC_INSTANT_TRACKED_HUM = targetModel:FindFirstChildOfClass("Humanoid")
+			CONFIG._NPC_INSTANT_DEATH_PENDING = nil
+		end
 		local bringSuffix = bringNpcActive and (" • Bringing (" .. tostring(pulled) .. ")") or ""
 		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (Alive)" .. bringSuffix
 	else
