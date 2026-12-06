@@ -2982,7 +2982,7 @@ do
 				end
 				-- Keep normal character collision enabled during travel; flight must route around geometry.
 				oldCamType = workspace.CurrentCamera.CameraType
-				if target.Kind ~= "npc" and CONFIG.FLY_LOCK_CAMERA ~= false then
+				if (target.Kind ~= "npc" or isPrimal) and CONFIG.FLY_LOCK_CAMERA ~= false then
 					startCamera(hrp)
 				else
 					measureFlySpeed(hrp, alive) -- first trip only
@@ -3021,6 +3021,40 @@ do
 					end
 				end
 				if not (reached and alive()) then return end
+
+				-- Primal: after reaching the staging point, fly to a point 25 studs
+				-- above the dynamically selected farm area, then land and walk in.
+				if isPrimal then
+					local dropGoal = finalSpot + Vector3.new(0, 25, 0)
+					cameraFocus = dropGoal
+					status("flying to Primal drop point")
+					local dropRoute = buildRoute(hrp.Position, dropGoal)
+					liftIntoOpenAir(dropRoute)
+					local dropLock = { target = dropGoal, tweenDist = 8 }
+					dropLock.lockDist = math.max((dropGoal - hrp.Position).Magnitude * (1 - CONFIG.FLY_LOCK_AT), 24)
+					local dropIndex, dropStuck, dropReached = 1, 0, false
+					while dropIndex <= #dropRoute and alive() do
+						status(string.format("Primal approach %d/%d", dropIndex, #dropRoute))
+						local lastDrop = dropIndex == #dropRoute
+						local doneDrop, modeDrop = flyTo(hrp, dropRoute[dropIndex], lastDrop and dropLock.tweenDist or 25, alive, not lastDrop, dropLock)
+						if doneDrop then
+							if modeDrop == "lock" or lastDrop then
+								dropReached = true
+								break
+							end
+							dropIndex += 1
+						elseif alive() then
+							dropStuck += 1
+							if dropStuck > 6 then
+								pushLog("Primal: drop approach is blocked")
+								return
+							end
+							if not isFlying(hum, hrp) and not startFlight(hum, hrp, alive) then return end
+							table.insert(dropRoute, dropIndex, hrp.Position + Vector3.new(0, 45 + dropStuck * 10, 0))
+						end
+					end
+					if not (dropReached and alive()) then return end
+				end
 
 				-- flyTo now reaches the actual destination; no final CFrame tween/snap.
 				status("reached destination")
