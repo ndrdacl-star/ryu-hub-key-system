@@ -5444,6 +5444,7 @@ genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
     customFarming = false,
     autoKillEnabled = false,
     reputationTarget = "VILLAIN",
+    autoKillSelectedPlayer = nil,
 }
 local mainPage = pages["Dashboard"]
 -- Player kill-farm controls: choose a category separately from the enable toggle.
@@ -6448,7 +6449,7 @@ do
 			round(option, 8)
 			option.MouseButton1Click:Connect(function()
 				if selected[idx] then
-					if state.enabled and #orderedSelection() <= 1 then
+					if #orderedSelection() <= 1 then
 						pushLog("Multi NPC Farm needs at least one selected NPC")
 						return
 					end
