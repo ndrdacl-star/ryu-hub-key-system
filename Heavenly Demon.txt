@@ -6469,6 +6469,8 @@ do
 				cachedTargetModel, cachedTargetPart = nil, nil
 				CONFIG._NPC_INSTANT_TRACKED_MODEL = nil
 				CONFIG._NPC_INSTANT_TRACKED_HUM = nil
+				CONFIG._NPC_INSTANT_DEATH_PENDING = nil
+				CONFIG._NPC_DEATH_ROTATED = nil
 				lastNpcScanTime = 0
 				if state.enabled and #state.indices > 0 then
 					local spot = getSelectedNpcSpot()
@@ -6510,6 +6512,10 @@ do
 			state.statsPause = false
 			state.noTargetAt = nil
 			cachedTargetModel, cachedTargetPart = nil, nil
+			CONFIG._NPC_INSTANT_TRACKED_MODEL = nil
+			CONFIG._NPC_INSTANT_TRACKED_HUM = nil
+			CONFIG._NPC_INSTANT_DEATH_PENDING = nil
+			CONFIG._NPC_DEATH_ROTATED = nil
 			lastNpcScanTime = 0
 			if state.enabled then
 				local spot = getSelectedNpcSpot()
