@@ -1975,7 +1975,8 @@ local function teleportOnceToPosition(pos)
 			for _, p in ipairs(was) do p.CanCollide = false end
 		end)
 		local goal = CFrame.new(pos) * hrp.CFrame.Rotation
-		local info = TweenInfo.new(math.clamp(dist / 250, 0.2, 3), Enum.EasingStyle.Linear)
+		-- Smooth, visibly continuous travel at a steady pace; duration scales with distance.
+		local info = TweenInfo.new(math.max(0.35, dist / 65), Enum.EasingStyle.Linear)
 		local tw = TweenService:Create(hrp, info, { CFrame = goal })
 		tw:Play()
 		pcall(function() tw.Completed:Wait() end)
