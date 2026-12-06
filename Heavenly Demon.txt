@@ -4759,6 +4759,122 @@ do
 		BackgroundColor3 = Color3.fromRGB(176, 43, 58), BorderSizePixel = 0, ZIndex = 9011,
 	}, afkPanel)
 
+	-- Live avatar preview: clone the current character into a ViewportFrame,
+	-- then mirror the live character's part transforms so movement/animations stay visible.
+	local characterCard = makeInstance("Frame", {
+		Name = "AFKCharacterCard", Position = UDim2.fromOffset(14, 49),
+		Size = UDim2.fromOffset(130, 190), BackgroundColor3 = Color3.fromRGB(22, 19, 23),
+		BorderSizePixel = 0, ZIndex = 9011,
+	}, afkPanel)
+	round(characterCard, 8)
+	border(characterCard, Color3.fromRGB(111, 42, 51), 1, 0.28)
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(6, 4), Size = UDim2.new(1, -12, 0, 14),
+		BackgroundTransparency = 1, Text = "CHARACTER LIVE",
+		TextColor3 = Color3.fromRGB(230, 190, 111), TextSize = 8,
+		Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 9012,
+	}, characterCard)
+	local characterViewport = makeInstance("ViewportFrame", {
+		Name = "AFKCharacterViewport", Position = UDim2.fromOffset(5, 20),
+		Size = UDim2.new(1, -10, 1, -42), BackgroundColor3 = Color3.fromRGB(12, 11, 14),
+		BorderSizePixel = 0, Ambient = Color3.fromRGB(190, 190, 190),
+		LightColor = Color3.fromRGB(255, 226, 185), LightDirection = Vector3.new(-1, -1, -1),
+		ZIndex = 9012,
+	}, characterCard)
+	round(characterViewport, 6)
+	local characterWorld = makeInstance("WorldModel", { Name = "AFKCharacterWorld" }, characterViewport)
+	local characterCamera = makeInstance("Camera", { Name = "AFKCharacterCamera" }, characterViewport)
+	characterViewport.CurrentCamera = characterCamera
+	local characterStateLabel = makeInstance("TextLabel", {
+		Position = UDim2.new(0, 5, 1, -19), Size = UDim2.new(1, -10, 0, 14),
+		BackgroundTransparency = 1, Text = "WAITING FOR CHARACTER",
+		TextColor3 = Color3.fromRGB(210, 203, 195), TextSize = 7,
+		Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9012,
+	}, characterCard)
+	local previewSource, previewClone, previewPairs
+	local function rebuildAfkCharacterPreview()
+		if previewClone then previewClone:Destroy() previewClone = nil end
+		previewPairs = {}
+		local character = player.Character
+		if not character then
+			characterStateLabel.Text = "WAITING FOR CHARACTER"
+			return
+		end
+		local wasArchivable = character.Archivable
+		character.Archivable = true
+		local ok, clone = pcall(function() return character:Clone() end)
+		character.Archivable = wasArchivable
+		if not ok or not clone then
+			characterStateLabel.Text = "PREVIEW UNAVAILABLE"
+			return
+		end
+		previewSource = character
+		previewClone = clone
+		for _, object in ipairs(clone:GetDescendants()) do
+			if object:IsA("Script") or object:IsA("LocalScript") then
+				object:Destroy()
+			elseif object:IsA("BasePart") then
+				object.Anchored = true
+				object.CanCollide = false
+				object.CastShadow = false
+			elseif object:IsA("Humanoid") then
+				object.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+			end
+		end
+		clone.Parent = characterWorld
+		local sourceParts, cloneParts = {}, {}
+		for _, object in ipairs(character:GetDescendants()) do
+			if object:IsA("BasePart") then table.insert(sourceParts, object) end
+		end
+		for _, object in ipairs(clone:GetDescendants()) do
+			if object:IsA("BasePart") then table.insert(cloneParts, object) end
+		end
+		for index, sourcePart in ipairs(sourceParts) do
+			local clonePart = cloneParts[index]
+			if clonePart and clonePart.Name == sourcePart.Name then
+				table.insert(previewPairs, { source = sourcePart, target = clonePart })
+			end
+		end
+		local boxCFrame, boxSize = clone:GetBoundingBox()
+		local height = math.max(boxSize.Y, 4)
+		local focus = boxCFrame.Position + Vector3.new(0, height * 0.04, 0)
+		local distance = math.max(5, height * 1.25)
+		characterCamera.FieldOfView = 35
+		characterCamera.CFrame = CFrame.lookAt(focus + Vector3.new(0, height * 0.08, -distance), focus)
+		characterStateLabel.Text = player.DisplayName
+	end
+	player.CharacterAdded:Connect(function()
+		task.wait(0.5)
+		rebuildAfkCharacterPreview()
+	end)
+	rebuildAfkCharacterPreview()
+	task.spawn(function()
+		while gui.Parent and isCurrent() do
+			if previewSource ~= player.Character then rebuildAfkCharacterPreview() end
+			if previewClone and previewSource and previewSource.Parent then
+				for _, pair in ipairs(previewPairs or {}) do
+					if pair.source.Parent and pair.target.Parent then
+						pair.target.CFrame = pair.source.CFrame
+						pair.target.Transparency = pair.source.Transparency
+					end
+				end
+				local humanoid = previewSource:FindFirstChildOfClass("Humanoid")
+				if humanoid then
+					local stateName = humanoid:GetState().Name
+					if humanoid.MoveDirection.Magnitude > 0.05 then
+						characterStateLabel.Text = "MOVING  •  " .. player.DisplayName
+					elseif humanoid.FloorMaterial == Enum.Material.Air then
+						characterStateLabel.Text = "AIRBORNE  •  " .. player.DisplayName
+					else
+						characterStateLabel.Text = stateName:upper() .. "  •  " .. player.DisplayName
+					end
+				end
+			end
+			task.wait(0.05)
+		end
+	end)
+
 	local statRows = {}
 	local statInfo = {
 		{ "FS", "FIST STRENGTH", "👊" }, { "BT", "BODY TOUGHNESS", "🛡️" },
@@ -4766,8 +4882,8 @@ do
 	}
 	for i, info in ipairs(statInfo) do
 		local card = makeInstance("Frame", {
-			Name = "AFKStat_" .. info[1], Position = UDim2.fromOffset(14, 49 + (i - 1) * 39),
-			Size = UDim2.new(1, -28, 0, 33), BackgroundColor3 = Color3.fromRGB(22, 19, 23),
+			Name = "AFKStat_" .. info[1], Position = UDim2.fromOffset(153, 49 + (i - 1) * 39),
+			Size = UDim2.new(1, -167, 0, 33), BackgroundColor3 = Color3.fromRGB(22, 19, 23),
 			BorderSizePixel = 0, ZIndex = 9011,
 		}, afkPanel)
 		round(card, 7)
