@@ -2245,24 +2245,30 @@ do
 	end
 
 	local function startFlight(hum, hrp, alive)
+		if not alive() then return false end
+		if isFlying(hum, hrp) then return true end
+
+		-- Send ONE double-jump sequence (two taps close together), not repeated
+		-- double-jump attempts through every input method. Only fall back when
+		-- an input method could not be sent at all.
+		local sent = false
 		for _, name in ipairs(jumpOrder()) do
 			if not alive() then return false end
-			if isFlying(hum, hrp) then return true end
 			if doubleJump(name) then
-				-- check right away and keep checking, so the route starts the moment flight is on
-				-- (no fixed pause, and no second double jump that would switch flight off again)
-				local deadline = os.clock() + 1.6
-				while alive() and os.clock() < deadline do
-					if isFlying(hum, hrp) then
-						jumpMethod = name
-						return true
-					end
-				end
-				if not alive() then return false end
-				task.wait(1) -- land / let the skill become ready, then try the next way
+				jumpMethod = name
+				sent = true
+				break
 			end
 		end
-		return false
+		if not sent then return false end
+
+		-- Wait for the game's flight state; do not issue another jump sequence.
+		local deadline = os.clock() + 1.6
+		while alive() and os.clock() < deadline do
+			if isFlying(hum, hrp) then return true end
+			task.wait()
+		end
+		return alive() and isFlying(hum, hrp)
 	end
 
 	local function buildRoute(from, to)
