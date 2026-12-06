@@ -4719,6 +4719,24 @@ local function buildMainOverview()
 end
 buildMainOverview()
 
+--// Shared Auto Execute Setter
+local autoExecSetters = {}
+local function setAutoExecuteState(val, fromSync)
+	CONFIG.AUTO_EXECUTE_ENABLED = val == true
+	autoExecQueued = false
+	if CONFIG.AUTO_EXECUTE_ENABLED then
+		local queued = tryQueueAutoExecute()
+		pushLog(queued and "Auto Execute: ON (queued for next teleport)" or "Auto Execute: ON (not queued, see log above)")
+	else
+		pushLog("Auto Execute: OFF")
+	end
+	if not fromSync then
+		for _, fn in ipairs(autoExecSetters) do
+			fn(CONFIG.AUTO_EXECUTE_ENABLED, true)
+		end
+	end
+end
+
 --// AFK MODE SHELL (minimal monitor: return button + live stats/farm status)
 do
 	genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
@@ -5259,24 +5277,6 @@ do
 			task.wait(0.03)
 		end
 	end)
-end
-
---// Shared Auto Execute Setter
-local autoExecSetters = {}
-local function setAutoExecuteState(val, fromSync)
-	CONFIG.AUTO_EXECUTE_ENABLED = val == true
-	autoExecQueued = false
-	if CONFIG.AUTO_EXECUTE_ENABLED then
-		local queued = tryQueueAutoExecute()
-		pushLog(queued and "Auto Execute: ON (queued for next teleport)" or "Auto Execute: ON (not queued, see log above)")
-	else
-		pushLog("Auto Execute: OFF")
-	end
-	if not fromSync then
-		for _, fn in ipairs(autoExecSetters) do
-			fn(CONFIG.AUTO_EXECUTE_ENABLED, true)
-		end
-	end
 end
 
 -- Shared setter so Auto Respawn / Return & Re-Equip / Auto Execute stay in sync across pages
