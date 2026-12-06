@@ -4669,7 +4669,7 @@ local function buildMainOverview()
 end
 buildMainOverview()
 
---// AFK MODE SHELL (Stage 1: overlay, monitor window and return toggle)
+--// AFK MODE SHELL (minimal monitor: return button + live stats/farm status)
 do
 	genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
 		enabled = false,
@@ -4678,503 +4678,95 @@ do
 		customFarming = false,
 	}
 	local afkState = genv.RYU_HUB_AFK_STATE
-
-	-- Keep the AFK controls above the black overlay and the normal game UI.
 	gui.DisplayOrder = 10000
 
 	local afkOverlay = makeInstance("Frame", {
-		Name = "AFKBlackOverlay",
-		Position = UDim2.fromScale(0,  0),
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-		BackgroundTransparency = 0,
-		BorderSizePixel = 0,
-		Visible = false,
-		Active = true,
-		ZIndex = 9000,
+		Name = "AFKBlackOverlay", Position = UDim2.fromScale(0, 0),
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 0, BorderSizePixel = 0, Visible = false,
+		Active = true, ZIndex = 9000,
 	}, gui)
 
 	local afkPanel = makeInstance("Frame", {
-		Name = "AFKMonitor",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(340, 410),
-		BackgroundColor3 = Color3.fromRGB(13, 13, 16),
-		BorderSizePixel = 0,
-		Visible = false,
-		Active = true,
-		ZIndex = 9010,
+		Name = "AFKStatusPanel", AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 142),
+		BackgroundColor3 = Color3.fromRGB(13, 13, 16), BorderSizePixel = 0,
+		Visible = false, Active = true, ZIndex = 9010,
 	}, gui)
-	round(afkPanel, 16)
-	border(afkPanel, C.accent, 1.5, 0.08)
-
-	-- Drag the monitor by its header area on mouse or touch devices.
-	local afkDragBar = makeInstance("Frame", {
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.new(1, 0, 0, 70),
-		BackgroundTransparency = 1,
-		Active = true,
-		ZIndex = 9015,
-	}, afkPanel)
-	local afkDragging, afkDragStart, afkStartPosition = false, nil, nil
-	afkDragBar.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			afkDragging = true
-			afkDragStart = input.Position
-			afkStartPosition = afkPanel.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then afkDragging = false end
-			end)
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if afkDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			local delta = input.Position - afkDragStart
-			afkPanel.Position = UDim2.new(afkStartPosition.X.Scale, afkStartPosition.X.Offset + delta.X, afkStartPosition.Y.Scale, afkStartPosition.Y.Offset + delta.Y)
-		end
-	end)
-
-	local afkScale = makeInstance("UIScale", { Scale = 1 }, afkPanel)
-	local function fitAfkPanel()
-		local camera = workspace.CurrentCamera
-		local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
-		afkScale.Scale = math.clamp(math.min((viewport.X - 24) / 340, (viewport.Y - 24) / 410), 0.48, 1)
-	end
-	fitAfkPanel()
-	if workspace.CurrentCamera then
-		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitAfkPanel)
-	end
+	round(afkPanel, 14)
+	border(afkPanel, C.accent, 1.3, 0.08)
 
 	makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 12),
-		Size = UDim2.new(1, -28, 0, 24),
-		BackgroundTransparency = 1,
-		Text = "RYU HUB  /  AFK CONTROL CENTER",
-		TextColor3 = C.accent,
-		TextSize = 13,
-		Font = Enum.Font.GothamBlack,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 9011,
+		Position = UDim2.fromOffset(12, 9), Size = UDim2.new(1, -24, 0, 20),
+		BackgroundTransparency = 1, Text = "RYU HUB  •  AFK STATUS",
+		TextColor3 = C.accent, TextSize = 12, Font = Enum.Font.GothamBlack,
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9011,
 	}, afkPanel)
 
-	local afkMinimized = false
-	local afkCompactToggle = makeInstance("TextButton", {
-		Name = "AFKMonitorCompact",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 54),
-		Size = UDim2.fromOffset(154, 34),
-		BackgroundColor3 = Color3.fromRGB(13, 13, 16),
-		AutoButtonColor = false,
-		Text = "AFK MONITOR  •  OPEN",
-		TextColor3 = C.accent,
-		TextSize = 10,
-		Font = Enum.Font.GothamBlack,
-		Visible = false,
-		ZIndex = 9018,
-	}, gui)
-	round(afkCompactToggle, 9)
-	border(afkCompactToggle, C.accent, 1.2, 0.05)
-
-	local afkMinimizeButton = makeInstance("TextButton", {
-		Name = "AFKMonitorMinimize",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -10, 0, 10),
-		Size = UDim2.fromOffset(28, 24),
-		BackgroundColor3 = Color3.fromRGB(42, 42, 48),
-		AutoButtonColor = false,
-		Text = "—",
-		TextColor3 = C.text,
-		TextSize = 16,
-		Font = Enum.Font.GothamBlack,
-		ZIndex = 9016,
-	}, afkPanel)
-	round(afkMinimizeButton, 6)
-	afkMinimizeButton.MouseButton1Click:Connect(function()
-		afkMinimized = true
-		afkPanel.Visible = false
-		afkCompactToggle.Visible = afkState.enabled
-	end)
-	afkCompactToggle.MouseButton1Click:Connect(function()
-		afkMinimized = false
-		afkPanel.Visible = afkState.enabled
-		afkCompactToggle.Visible = false
-	end)
-
-	local afkIsMobile = UserInputService.TouchEnabled
 	local afkRunStatus = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 40),
-		Size = UDim2.new(1, -28, 0, 20),
-		BackgroundTransparency = 1,
-		Text = "AFK MODE ACTIVE  •  FARMING INTEGRATION PENDING",
-		TextColor3 = Color3.fromRGB(220, 190, 120),
-		TextSize = 9,
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 9011,
+		Position = UDim2.fromOffset(12, 34), Size = UDim2.new(1, -24, 0, 25),
+		BackgroundTransparency = 1, Text = "CURRENT FARM: WAITING",
+		TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, ZIndex = 9011,
 	}, afkPanel)
 
-	makeInstance("Frame", {
-		Position = UDim2.fromOffset(14, 66),
-		Size = UDim2.new(1, -28, 0, 1),
-		BackgroundColor3 = C.stroke,
-		BorderSizePixel = 0,
-		ZIndex = 9011,
+	local afkStatsStatus = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(12, 64), Size = UDim2.new(1, -24, 0, 42),
+		BackgroundTransparency = 1, Text = "FS: --   BT: --   PSY: --\\nMS: --   JF: --",
+		TextColor3 = C.sub, TextSize = 10, Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true, ZIndex = 9011,
 	}, afkPanel)
-
-	makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 76),
-		Size = UDim2.new(1, -28, 0, 18),
-		BackgroundTransparency = 1,
-		Text = "AFK SESSION STATUS",
-		TextColor3 = C.text,
-		TextSize = 10,
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 9011,
-	}, afkPanel)
-
-	local afkModeStatus = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 226),
-		Size = UDim2.new(1, -28, 0, 48),
-		BackgroundColor3 = Color3.fromRGB(25, 25, 29),
-		BackgroundTransparency = 0.05,
-		Text = "AFK farming goals are configured from the main AFK Farm page.",
-		TextColor3 = C.sub,
-		TextSize = 9,
-		Font = Enum.Font.Gotham,
-		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 9011,
-	}, afkPanel)
-	round(afkModeStatus, 8)
-
-	local function refreshAfkModes()
-		local selected = {}
-		if afkState.modes.NPC then table.insert(selected, "NPC") end
-		if afkState.modes.STATS then table.insert(selected, "STATS") end
-		if afkState.modes.QUESTS then table.insert(selected, "MAIN QUESTS") end
-		if afkState.autoProgression then table.insert(selected, "AUTO PROGRESSION") end
-		afkModeStatus.Text = #selected > 0
-			and ("SELECTED: " .. table.concat(selected, "  •  ") .. "\nAFK automation will use the hub's existing farm systems.")
-			or "No farming goals selected yet."
-	end
-
-	local function makeAfkModeButton(label, key, order, isProgression)
-		local button = makeInstance("TextButton", {
-			Position = UDim2.fromOffset(14, 102 + ((order - 1) * 29)),
-			Size = UDim2.new(1, -28, 0, 24),
-			BackgroundColor3 = Color3.fromRGB(35, 27, 31),
-			AutoButtonColor = false,
-			Text = label .. "  •  OFF",
-			TextColor3 = C.text,
-			TextSize = 10,
-			Font = Enum.Font.GothamBold,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			ZIndex = 9012,
-		}, afkPanel)
-		round(button, 6)
-		border(button, C.stroke, 1, 0.35)
-		button.MouseButton1Click:Connect(function()
-			if isProgression then
-				afkState.autoProgression = not afkState.autoProgression
-				button.Text = label .. (afkState.autoProgression and "  •  ON" or "  •  OFF")
-				button.BackgroundColor3 = afkState.autoProgression and C.pillOn or Color3.fromRGB(35, 27, 31)
-			else
-				afkState.modes[key] = not afkState.modes[key]
-				button.Text = label .. (afkState.modes[key] and "  •  ON" or "  •  OFF")
-				button.BackgroundColor3 = afkState.modes[key] and C.pillOn or Color3.fromRGB(35, 27, 31)
-			end
-			refreshAfkModes()
-		end)
-	end
-
-	-- Farming choices now live on the AFK Farm navigation page, not on the black-screen monitor.
-	-- Keep the state refresh helper for compatibility with the automation bridge.
-
-	-- AFK REPUTATION TRACKER with optional Sphere Punch targeting.
-	do
-		local repTargets = { "OFF", "HERO", "VILLAIN" }
-		local repButton = makeInstance("TextButton", {
-			Name = "AFKReputationTarget",
-			Position = UDim2.fromOffset(14, 282),
-			Size = UDim2.new(1, -28, 0, 28),
-			BackgroundColor3 = Color3.fromRGB(35, 27, 31),
-			AutoButtonColor = false,
-			Text = "REPUTATION TRACKER  •  OFF",
-			TextColor3 = C.text,
-			TextSize = 10,
-			Font = Enum.Font.GothamBold,
-			ZIndex = 9012,
-		}, afkPanel)
-		round(repButton, 7)
-		border(repButton, C.stroke, 1, 0.35)
-		local repResults = makeInstance("TextLabel", {
-			Name = "AFKReputationResults",
-			Position = UDim2.fromOffset(14, 316),
-			Size = UDim2.new(1, -28, 0, 56),
-			BackgroundColor3 = Color3.fromRGB(25, 25, 29),
-			Text = "Choose HERO or VILLAIN to scan nearby players.",
-			TextColor3 = C.sub,
-			TextSize = 9,
-			Font = Enum.Font.Gotham,
-			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			ZIndex = 9012,
-		}, afkPanel)
-		round(repResults, 7)
-		local repIndex = 1
-		local autoKillButton
-		afkState.autoKillEnabled = afkState.autoKillEnabled == true
-		afkState.setReputationTarget = function(target)
-			local index = table.find(repTargets, target)
-			if index then
-				repIndex = index
-				afkState.reputationTarget = target
-				afkState.lastReputationSeenAt = os.clock()
-				repButton.Text = "REPUTATION TRACKER  •  " .. target
-				repButton.BackgroundColor3 = index == 1 and Color3.fromRGB(35, 27, 31) or C.pillOn
-			end
-		end
-		afkState.setAutoKillEnabled = function(enabled)
-			afkState.autoKillEnabled = enabled == true
-			autoKillButton.Text = "SPHERE AUTO KILL  •  " .. (afkState.autoKillEnabled and "ON" or "OFF")
-			autoKillButton.BackgroundColor3 = afkState.autoKillEnabled and C.pillOn or Color3.fromRGB(35, 27, 31)
-		end
-		autoKillButton = makeInstance("TextButton", {
-			Name = "AFKReputationAutoKill", Position = UDim2.fromOffset(14, 378),
-			Size = UDim2.new(1, -28, 0, 26),
-			BackgroundColor3 = afkState.autoKillEnabled and C.pillOn or Color3.fromRGB(35, 27, 31),
-			AutoButtonColor = false,
-			Text = "SPHERE AUTO KILL  •  " .. (afkState.autoKillEnabled and "ON" or "OFF"),
-			TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold, ZIndex = 9012,
-		}, afkPanel)
-		round(autoKillButton, 7)
-		border(autoKillButton, C.stroke, 1, 0.35)
-		autoKillButton.MouseButton1Click:Connect(function()
-			afkState.setAutoKillEnabled(not afkState.autoKillEnabled)
-			pushLog("Reputation Sphere Auto Kill: " .. (afkState.autoKillEnabled and "ON" or "OFF"))
-		end)
-		repButton.MouseButton1Click:Connect(function()
-			repIndex = repIndex % #repTargets + 1
-			afkState.setReputationTarget(repTargets[repIndex])
-		end)
-		local function readPlayerReputation(targetPlayer)
-			-- SPTS reputation is signed: positive = Hero, negative = Villain, zero = Innocent.
-			-- Some builds expose a numeric Reputation value; others may expose the title text.
-			local titleSide = {
-				protector = "HERO", guardian = "HERO", superhero = "HERO", punisher = "HERO",
-				lightbringer = "HERO", saint = "HERO", paragon = "HERO", lionheart = "HERO",
-				["chosen one"] = "HERO", liberator = "HERO", ["one with glory"] = "HERO",
-				wonderbringer = "HERO", benefactor = "HERO", executioner = "HERO",
-				morningstar = "HERO", ["flames of fire"] = "HERO", ["blinding lights"] = "HERO",
-				["peace dominion"] = "HERO", constellations = "HERO", ["supreme unknown"] = "HERO",
-				["eternal life"] = "HERO", ["savior of worlds"] = "HERO",
-				lawbreaker = "VILLAIN", criminal = "VILLAIN", supervillain = "VILLAIN",
-				devilish = "VILLAIN", satanic = "VILLAIN", hellish = "VILLAIN",
-				death = "VILLAIN", archdemon = "VILLAIN", ["the devourer"] = "VILLAIN",
-				["wicked revengers"] = "VILLAIN", soulcounter = "VILLAIN", ["the dark sun"] = "VILLAIN",
-				["infernal judge"] = "VILLAIN", ["the last nemesis"] = "VILLAIN",
-				["minister of chaos"] = "VILLAIN", ["great disaster"] = "VILLAIN",
-				["ruler of all evil"] = "VILLAIN", ["inferno furies"] = "VILLAIN",
-				warmaster = "VILLAIN", ["lord of calamity"] = "VILLAIN",
-				["false god"] = "VILLAIN", ["harbinger of doom"] = "VILLAIN",
-			}
-			local function classify(key, raw)
-				local keyName = string.lower(tostring(key or ""))
-				if not (string.find(keyName, "reputation", 1, true) or keyName == "rep" or string.find(keyName, "title", 1, true)) then return nil end
-				if type(raw) == "number" then
-					if raw > 0 then return "HERO" elseif raw < 0 then return "VILLAIN" end
-				elseif raw ~= nil then
-					local valueText = string.lower(tostring(raw))
-					if string.find(valueText, "hero", 1, true) then return "HERO" end
-					if string.find(valueText, "villain", 1, true) then return "VILLAIN" end
-					for title, side in pairs(titleSide) do
-						if valueText == title or string.find(valueText, title, 1, true) then return side end
-					end
-				end
-				return nil
-			end
-			local roots = { targetPlayer, targetPlayer.Character }
-			for _, root in ipairs(roots) do
-				if root then
-					for key, value in pairs(root:GetAttributes()) do
-						local side = classify(key, value)
-						if side then return side end
-					end
-					for _, obj in ipairs(root:GetDescendants()) do
-						for key, value in pairs(obj:GetAttributes()) do
-							local side = classify(key, value)
-							if side then return side end
-						end
-						local raw
-						if obj:IsA("StringValue") or obj:IsA("IntValue") or obj:IsA("NumberValue") then raw = obj.Value end
-						local side = classify(obj.Name, raw)
-						if side then return side end
-						if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
-							side = classify("title", obj.Text)
-							if side then return side end
-						end
-					end
-				end
-			end
-			return nil
-		end
-		task.spawn(function()
-			while gui.Parent and isCurrent() do
-				local wanted = afkState.reputationTarget
-				if wanted and wanted ~= "OFF" then
-					local matches = {}
-					local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-					for _, other in ipairs(Players:GetPlayers()) do
-						if other ~= player and readPlayerReputation(other) == wanted then
-							local theirRoot = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
-							local distance = myRoot and theirRoot and math.floor((myRoot.Position - theirRoot.Position).Magnitude) or nil
-							table.insert(matches, other.Name .. (distance and ("  •  " .. distance .. " studs") or "  •  distance N/A"))
-						end
-					end
-					if #matches > 0 then afkState.lastReputationSeenAt = os.clock() end
-					table.sort(matches)
-					repResults.Text = #matches > 0 and (wanted .. " PLAYERS (" .. #matches .. ")\n" .. table.concat(matches, "\n")) or ("NO " .. wanted .. " PLAYERS DETECTED\nNo matching numeric reputation or known title was readable.")
-				elseif not wanted or wanted == "OFF" then
-					repResults.Text = "Choose HERO or VILLAIN to scan nearby players."
-				end
-				task.wait(2)
-			end
-		end)
-		-- Smoothly travel toward the nearest detected player, then use Sphere Punch nearby.
-		task.spawn(function()
-			local lastFire = 0
-			local currentTarget = nil
-			local ATTACK_RANGE, APPROACH_RANGE = 12, 5000
-			while gui.Parent and isCurrent() do
-				local wanted = afkState.reputationTarget
-				if afkState.autoKillEnabled and wanted and wanted ~= "OFF" then
-					local char = player.Character
-					local hum = char and char:FindFirstChildOfClass("Humanoid")
-					local root = char and char:FindFirstChild("HumanoidRootPart")
-					if hum and root and hum.Health > 0 then
-						local bestPlayer, bestPart, bestDistance
-						for _, other in ipairs(Players:GetPlayers()) do
-							if other ~= player and readPlayerReputation(other) == wanted then
-								local otherChar = other.Character
-								local otherHum = otherChar and otherChar:FindFirstChildOfClass("Humanoid")
-								local otherRoot = otherChar and otherChar:FindFirstChild("HumanoidRootPart")
-								if otherHum and otherHum.Health > 0 and otherRoot then
-									local distance = (root.Position - otherRoot.Position).Magnitude
-									if distance <= APPROACH_RANGE and (not bestDistance or distance < bestDistance) then
-										bestPlayer, bestPart, bestDistance = other, otherRoot, distance
-									end
-								end
-							end
-						end
-						if bestPlayer and bestPart then
-							currentTarget = bestPlayer
-							if bestDistance > ATTACK_RANGE then
-								if afkState.setStatus then afkState.setStatus("MOVING TO " .. string.upper(bestPlayer.Name) .. "  •  " .. math.floor(bestDistance) .. " STUDS") end
-								local away = Vector3.new(root.Position.X - bestPart.Position.X, 0, root.Position.Z - bestPart.Position.Z)
-								if away.Magnitude < 0.1 then away = Vector3.new(-root.CFrame.LookVector.X, 0, -root.CFrame.LookVector.Z) end
-								local destination = bestPart.Position + away.Unit * 8
-								local goal = CFrame.lookAt(destination, bestPart.Position)
-								local savedParts = {}
-								for _, part in ipairs(char:GetDescendants()) do
-									if part:IsA("BasePart") then
-										savedParts[#savedParts + 1] = { part, part.CanCollide }
-										part.CanCollide = false
-									end
-								end
-								local moved = pcall(function()
-									local duration = math.clamp(bestDistance / 250, 0.25, 3)
-									local travel = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = goal })
-									travel:Play()
-									travel.Completed:Wait()
-								end)
-								for _, entry in ipairs(savedParts) do
-									if entry[1] and entry[1].Parent then entry[1].CanCollide = entry[2] end
-								end
-								if not moved and root.Parent then pcall(function() root.CFrame = goal end) end
-							elseif os.clock() - lastFire >= math.max(0.24, CONFIG.SKILL_DELAY) then
-								local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
-								if remote and remote:IsA("RemoteEvent") then
-									lastFire = os.clock()
-									pcall(function() remote:FireServer({ "Skill_SpherePunch", bestPart.Position }) end)
-									if afkState.setStatus then afkState.setStatus("SPHERE PUNCH  •  " .. string.upper(bestPlayer.Name)) end
-								end
-							end
-						else
-							currentTarget = nil
-							if afkState.setStatus then afkState.setStatus("NO MATCHING TARGET IN THIS SERVER") end
-						end
-					else
-						currentTarget = nil
-					end
-				else
-					currentTarget = nil
-				end
-				task.wait(0.12)
-			end
-		end)
-	end
 
 	local afkToggle = makeInstance("TextButton", {
-		Name = "AFKReturnToggle",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 12),
-		Size = UDim2.fromOffset(164, 34),
-		BackgroundColor3 = Color3.fromRGB(45, 18, 24),
-		AutoButtonColor = false,
-		Text = "AFK MODE  •  ON",
-		TextColor3 = Color3.new(1, 1, 1),
-		TextSize = 11,
-		Font = Enum.Font.GothamBlack,
-		Visible = false,
-		ZIndex = 9020,
+		Name = "AFKReturnToMain", AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(164, 34),
+		BackgroundColor3 = Color3.fromRGB(45, 18, 24), AutoButtonColor = false,
+		Text = "RETURN TO MAIN UI", TextColor3 = Color3.new(1, 1, 1),
+		TextSize = 10, Font = Enum.Font.GothamBlack, Visible = false, ZIndex = 9020,
 	}, gui)
 	round(afkToggle, 9)
 	border(afkToggle, C.accent, 1.4, 0.05)
 
 	local function setAfkMode(enabled)
 		afkState.enabled = enabled == true
-		-- AFK visibility is independent from custom goal selection.
-		-- Default mode delegates to farm toggles already enabled by the player.
 		afkOverlay.Visible = afkState.enabled
-		afkPanel.Visible = afkState.enabled and not afkMinimized
+		afkPanel.Visible = afkState.enabled
 		afkToggle.Visible = afkState.enabled
-		afkCompactToggle.Visible = afkState.enabled and afkMinimized
 		win.Visible = not afkState.enabled
 		if afkState.enabled then
-			if afkIsMobile then
-				afkMinimized = true
-				afkPanel.Visible = false
-				afkCompactToggle.Visible = true
-			end
-			afkToggle.Text = "AFK MODE  •  ON"
-			afkRunStatus.Text = "AFK MODE ACTIVE  •  MONITOR VISIBLE"
 			pushLog("AFK Mode enabled")
 		else
-			afkRunStatus.Text = "AFK MODE INACTIVE"
 			pushLog("AFK Mode disabled; main UI restored")
 		end
 	end
+	afkToggle.MouseButton1Click:Connect(function() setAfkMode(false) end)
 
-	afkToggle.MouseButton1Click:Connect(function()
-		setAfkMode(false)
-	end)
-
-	-- Expose AFK UI status so the automation controller can report its current task.
 	afkState.setEnabled = setAfkMode
-	afkState.refresh = refreshAfkModes
+	afkState.refresh = function() end
 	afkState.setStatus = function(message)
 		if afkRunStatus and afkRunStatus.Parent then
-			afkRunStatus.Text = tostring(message or "AFK MODE ACTIVE")
+			afkRunStatus.Text = "CURRENT FARM: " .. tostring(message or "IDLE")
 		end
 	end
 
 	makeToggleRow(pages["Main"], 4, "🌙", "AFK Farm",
-		"Master ON/OFF switch. Starts Auto Progression and runs the configured AFK goals; OFF stops AFK automation and restores the main UI.",
-		false, function(enabled)
-			setAfkMode(enabled)
-		end)
+		"Master ON/OFF switch. Hides the main UI and shows live farming status; OFF returns to the main UI.",
+		false, function(enabled) setAfkMode(enabled) end)
+
+	task.spawn(function()
+		while gui.Parent and isCurrent() do
+			if afkState.enabled then
+				local values = {}
+				for _, key in ipairs({ "FS", "BT", "PSY", "MS", "JF" }) do
+					local value = readPlayerStatValue(key)
+					values[#values + 1] = key .. ": " .. (value ~= nil and tostring(value) or "--")
+				end
+				afkStatsStatus.Text = table.concat(values, "   ", 1, 3) .. "\\n" .. table.concat(values, "   ", 4, 5)
+			end
+			task.wait(1)
+		end
+	end)
 	-- Separate AFK Farm Settings window: remains available above the black overlay.
 	do
 		local settings = {
