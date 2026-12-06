@@ -2590,8 +2590,12 @@ do
 			if not (camDir and cameraFocus and hrp.Parent) then return end
 			activeCam.CameraType = Enum.CameraType.Scriptable
 			activeCam.CameraSubject = nil
-			local pos = hrp.Position - camDir * 16 + Vector3.new(0, 3, 0)
-			-- Keep the camera aimed at the actual destination, not just ahead of the character.
+			local toFocus = cameraFocus - hrp.Position
+			local flatFocus = Vector3.new(toFocus.X, 0, toFocus.Z)
+			local backDir = flatFocus.Magnitude > 0.05 and flatFocus.Unit or -camDir
+			-- Hard destination lock: keep the camera behind the character on the target-facing side
+			-- and point its centre at the exact active destination every rendered frame.
+			local pos = hrp.Position - backDir * 16 + Vector3.new(0, 3, 0)
 			activeCam.CFrame = CFrame.lookAt(pos, cameraFocus)
 		end)
 	end
@@ -2656,7 +2660,7 @@ do
 		-- Blend route changes so the camera and touch joystick ease into turns
 		-- instead of snapping whenever obstacle avoidance selects a new heading.
 		local smoothedMoveDir = look.Magnitude > 0.001 and look.Unit or Vector3.new(0, 0, -1)
-		cameraFocus = goal
+		cameraFocus = lock and lock.target or goal
 		local startDir = goal - hrp.Position
 		local best, bestAt = math.huge, os.clock()
 		local lastPos, speed, pulse, idle = hrp.Position, 50, 0, 0
@@ -2676,7 +2680,7 @@ do
 			end
 			local gGoal = locked and lock.target or goal
 			-- Refresh the camera's look-at point every frame, including the lock target.
-			cameraFocus = gGoal
+			cameraFocus = lock and lock.target or gGoal
 			local gRadius = locked and lock.tweenDist or radius
 			local gPass = passThrough and not locked
 
@@ -2743,7 +2747,8 @@ do
 					local heading = flatMove.Unit
 					-- Ease off the mobile stick on the final approach instead of holding full thrust.
 					local approachRange = math.max(240, speed * 1.6)
-					local throttle = math.clamp(dist / approachRange, 0.04, 1)
+					-- Within the close-approach zone, cap input to 20% (80% slower).
+					local throttle = 0.2 + 0.8 * math.clamp(dist / approachRange, 0, 1)
 					setStick(true, Vector2.new(heading:Dot(flatRight.Unit), -heading:Dot(flatLook.Unit)), throttle)
 				end
 			end
