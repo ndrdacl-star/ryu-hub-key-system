@@ -4728,7 +4728,15 @@ local function buildMainOverview()
 		end
 	end)
 end
-buildMainOverview()
+local mainOverviewOk, mainOverviewErr = pcall(buildMainOverview)
+if not mainOverviewOk then
+	warn("[Heavenly Demonic Cult] Main overview failed: " .. tostring(mainOverviewErr))
+	pcall(function()
+		if type(pushLog) == "function" then
+			pushLog("Main overview UI error: " .. tostring(mainOverviewErr))
+		end
+	end)
+end
 
 --// Shared Auto Execute Setter
 local autoExecSetters = {}
