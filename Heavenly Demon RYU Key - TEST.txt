@@ -4849,24 +4849,65 @@ do
 		previewModel, previewBasePivot = nil, nil
 		local character = player.Character
 		if not character then return end
-		local ok, clone = pcall(function() character.Archivable = true; return character:Clone() end)
+		local ok, clone = pcall(function()
+			character.Archivable = true
+			for _, descendant in ipairs(character:GetDescendants()) do
+				pcall(function() descendant.Archivable = true end)
+			end
+			return character:Clone()
+		end)
 		if not ok or not clone then return end
+		local auraPartCount = 0
 		for _, obj in ipairs(clone:GetDescendants()) do
-			if obj:IsA("Script") or obj:IsA("LocalScript") then obj:Destroy()
-			elseif obj:IsA("BasePart") then obj.Anchored = true; obj.CanCollide = false end
+			if obj:IsA("Script") or obj:IsA("LocalScript") then
+				obj:Destroy()
+			elseif obj:IsA("BasePart") then
+				obj.Anchored = true
+				obj.CanCollide = false
+				local node = obj
+				while node and node ~= clone do
+					if string.match(node.Name, "^SPTS_%u+_AURA$") then auraPartCount += 1; break end
+					node = node.Parent
+				end
+			end
 		end
 		clone.Parent = avatarWorld
-		local boxCFrame, boxSize = clone:GetBoundingBox()
-		local center = boxCFrame.Position
+		-- Frame the body, not oversized aura hitboxes, while leaving room for the live aura effects.
+		local bodyParts = {}
+		for _, obj in ipairs(clone:GetDescendants()) do
+			if obj:IsA("BasePart") then
+				local node, isAura = obj, false
+				while node and node ~= clone do
+					if string.match(node.Name, "^SPTS_%u+_AURA$") then isAura = true; break end
+					node = node.Parent
+				end
+				if not isAura then table.insert(bodyParts, obj) end
+			end
+		end
+		local center, boxSize
+		if #bodyParts > 0 then
+			local minV, maxV
+			for _, part in ipairs(bodyParts) do
+				local half = part.Size * 0.5
+				for x = -1, 1, 2 do for y = -1, 1, 2 do for z = -1, 1, 2 do
+					local corner = part.CFrame:PointToWorldSpace(Vector3.new(half.X*x, half.Y*y, half.Z*z))
+					minV = minV and Vector3.new(math.min(minV.X,corner.X), math.min(minV.Y,corner.Y), math.min(minV.Z,corner.Z)) or corner
+					maxV = maxV and Vector3.new(math.max(maxV.X,corner.X), math.max(maxV.Y,corner.Y), math.max(maxV.Z,corner.Z)) or corner
+				end end end
+			end
+			center, boxSize = (minV + maxV) * 0.5, maxV - minV
+		else
+			local bodyCFrame, bodySize = clone:GetBoundingBox()
+			center, boxSize = bodyCFrame.Position, bodySize
+		end
 		local fov = 34
 		avatarCamera.FieldOfView = fov
 		local viewportSize = avatarViewport.AbsoluteSize
 		local aspect = math.max(viewportSize.X / math.max(viewportSize.Y, 1), 0.5)
-		local verticalFit = boxSize.Y
-		local horizontalFit = boxSize.X / aspect
-		local fitSize = math.max(verticalFit, horizontalFit, boxSize.Z) * 1.12
+		local fitSize = math.max(boxSize.Y, boxSize.X / aspect, boxSize.Z) * 1.35
 		local distance = (fitSize * 0.5) / math.tan(math.rad(fov * 0.5)) + boxSize.Z * 0.5
 		avatarCamera.CFrame = CFrame.lookAt(center + Vector3.new(0, boxSize.Y * 0.035, distance), center)
+		if auraPartCount > 0 then pushLog("AFK preview: in-game aura copied") end
 		previewModel = clone
 		previewBasePivot = clone:GetPivot()
 	end
