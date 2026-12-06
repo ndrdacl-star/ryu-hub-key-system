@@ -2881,7 +2881,9 @@ do
 				local startAngle = rng:NextNumber(0, math.pi * 2)
 				for i = 0, 23 do
 					local angle = startAngle + (math.pi * 2 * i / 24)
-					local radius = rng:NextNumber(CONFIG.NPC_COMBAT_MIN_RANGE, CONFIG.NPC_COMBAT_MAX_RANGE)
+					local minRange = target.Name == "Primal" and 18 or CONFIG.NPC_COMBAT_MIN_RANGE
+				local maxRange = target.Name == "Primal" and 32 or CONFIG.NPC_COMBAT_MAX_RANGE
+					local radius = rng:NextNumber(minRange, maxRange)
 					local probe = center + Vector3.new(math.cos(angle) * radius, 12, math.sin(angle) * radius)
 					local floorHit = workspace:Raycast(probe, Vector3.new(0, -48, 0), params)
 					if floorHit and floorHit.Normal.Y > 0.65 then
@@ -2944,12 +2946,14 @@ do
 				local isBT = target.Category == "BT"
 				local door = isBT and CONFIG.FLY_DOOR_SPOTS[target.SpotName] == true
 				local known = door and getPath(target.SpotName) or nil
-				local keepNpcFlight = target.Kind == "npc" and target.Name ~= "Rogue" and target.Name ~= "Slayer"
+				local isPrimal = target.Kind == "npc" and target.Name == "Primal"
+				local keepNpcFlight = target.Kind == "npc" and target.Name ~= "Rogue" and target.Name ~= "Slayer" and not isPrimal
 				local finalSpot = target.Kind == "npc" and chooseNpcFarmPoint(target.Position) or target.Position
-				-- BT door routes keep their existing entrance handling. NPC farms use a newly scanned stand-off point.
-				local approach = door and CONFIG.BT_FLY_POINT or finalSpot
+				-- Primal uses a high-side staging point, then lands and walks to a fresh nearby farm point.
+				local primalStage = Vector3.new(1233, 241, -1840)
+				local approach = door and CONFIG.BT_FLY_POINT or (isPrimal and primalStage or finalSpot)
 				local HOVER = Vector3.new(0, 5, 0)
-				local flyGoal = door and (approach + HOVER) or (isBT and (approach + Vector3.new(0, 20, 0)) or (finalSpot + HOVER))
+				local flyGoal = door and (approach + HOVER) or (isBT and (approach + Vector3.new(0, 20, 0)) or (approach + HOVER))
 
 				-- door areas: if we already stand on the walk route (inside), skip flying and walk the remaining steps
 				local steps = door and (known or CONFIG.BT_WALK_ROUTE[target.SpotName]) or nil
@@ -3064,6 +3068,12 @@ do
 								return
 							end
 						end
+					end
+				elseif isPrimal then
+					status("walking to Primal farm area")
+					if not walkSmart(hum, hrp, finalSpot, alive, 4) then
+						if alive() then pushLog("Walk: could not reach the Primal farm area") end
+						return
 					end
 				elseif isBT and not door then
 					status("walking")
