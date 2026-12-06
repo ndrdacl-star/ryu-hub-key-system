@@ -1422,6 +1422,7 @@ local function makeActionRow(parent, order, symbol, titleText, descText, btnLabe
 	makeBadge(row, symbol, C.text)
 
 	makeInstance("TextLabel", {
+		Name = "ActionTitle",
 		Position = UDim2.fromOffset(52, 6),
 		Size = UDim2.new(1, -142, 0, 18),
 		BackgroundTransparency = 1,
@@ -5071,12 +5072,14 @@ do
 	local selected = genv.RYU_HUB_AFK_STATE.reputationTarget or "VILLAIN"
 	if not table.find(categories, selected) then selected = "VILLAIN" end
 	genv.RYU_HUB_AFK_STATE.reputationTarget = selected
-	makeActionRow(mainPage, 5, "⚖", "Cycle Kill Target: " .. selected,
+	local targetRow = makeActionRow(mainPage, 5, "⚖", "Kill Target: " .. selected,
 		"Choose VILLAIN (negative titles), INNOCENT (zero reputation), or HERO (positive titles). Tap Next to change target group.",
 		"Next", function()
 			local idx = table.find(categories, selected) or 1
 			selected = categories[(idx % #categories) + 1]
 			genv.RYU_HUB_AFK_STATE.reputationTarget = selected
+			local title = targetRow and targetRow:FindFirstChild("ActionTitle")
+			if title then title.Text = "Kill Target: " .. selected end
 			pushLog("Kill target category: " .. selected)
 		end)
 	makeToggleRow(mainPage, 6, "🎯", "Sphere Auto Kill",
@@ -15118,7 +15121,7 @@ do
 		local lastPlayerFire = 0
 		while gui.Parent and isCurrent() do
 			local shared = genv.RYU_HUB_AFK_STATE
-			if shared.autoKillEnabled and spherePunchActive and (os.clock() - lastPlayerFire) >= math.max(0.35, CONFIG.SKILL_DELAY) then
+			if shared.autoKillEnabled and (os.clock() - lastPlayerFire) >= math.max(0.35, CONFIG.SKILL_DELAY) then
 				local target = shared.autoKillTarget
 				local targetChar = target and target.Character
 				local targetHum = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
