@@ -2594,8 +2594,9 @@ do
 		local startDir = goal - hrp.Position
 		local best, bestAt = math.huge, os.clock()
 		local lastPos, speed, pulse, idle = hrp.Position, 50, 0, 0
-		local params, nextScan = nil, 0
-		local steer, avoiding, side, avoidTime = nil, false, rng:NextInteger(0, 1) * 2 - 1, 0
+		local params = solidFilter(RaycastParams.new())
+		local nextSteerAt, steerDir = 0, nil
+		local avoiding, side, avoidTime = false, rng:NextInteger(0, 1) * 2 - 1, 0
 		local locked = false
 
 		while alive() do
@@ -2628,23 +2629,30 @@ do
 				return true, locked and "lock" or nil
 			end
 
-			-- Keep a stable heading straight at the current target. Temporary noclip
-			-- prevents walls/buildings from causing repeated obstacle-avoidance detours.
+			-- Re-plan in 3D at a modest rate, like Click to Move: scan ahead for
+			-- solid geometry and choose a clear heading around it. Never spam jumps
+			-- against a wall; keep the chosen side until the next scan.
 			local want = delta.Unit
+			if os.clock() >= nextSteerAt or not steerDir then
+				local lookAhead = math.clamp(speed * 1.15, CONFIG.FLY_LOOK_AHEAD[1], CONFIG.FLY_LOOK_AHEAD[2])
+				steerDir, avoiding, side = steerAround(pos, want, lookAhead, params, side)
+				nextSteerAt = os.clock() + 0.14
+			end
+			local moveDir = steerDir or want
 			if locked and not avoiding then
 				-- locked on: the camera points straight at the area, no sideways swinging
-				aim = clampDir(aim:Lerp(delta.Unit, math.min(1, dt * 14)), aim)
+				aim = clampDir(aim:Lerp(moveDir, math.min(1, dt * 14)), aim)
 				yaw = math.atan2(-aim.X, -aim.Z)
 				pitch = math.asin(math.clamp(aim.Y, -0.98, 0.98))
 			else
 				-- turn by limited angles; nearly straight up / down keeps the heading, so the view cannot spin
-				local wantFlat = Vector3.new(want.X, 0, want.Z).Magnitude
-				if wantFlat > 0.22 then
-					local diff = (math.atan2(-want.X, -want.Z) - yaw + math.pi) % (2 * math.pi) - math.pi
+				local moveFlat = Vector3.new(moveDir.X, 0, moveDir.Z).Magnitude
+				if moveFlat > 0.22 then
+					local diff = (math.atan2(-moveDir.X, -moveDir.Z) - yaw + math.pi) % (2 * math.pi) - math.pi
 					local limit = math.rad(CONFIG.FLY_CAM_TURN) * dt
 					yaw += math.clamp(diff * math.min(1, dt * 6), -limit, limit)
 				end
-				local wantPitch = math.clamp(math.asin(math.clamp(want.Y, -1, 1)), -1.38, 1.38)
+				local wantPitch = math.clamp(math.asin(math.clamp(moveDir.Y, -1, 1)), -1.38, 1.38)
 				local tiltLimit = math.rad(CONFIG.FLY_CAM_TILT) * dt
 				pitch += math.clamp((wantPitch - pitch) * math.min(1, dt * 6), -tiltLimit, tiltLimit)
 				aim = Vector3.new(-math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch))
@@ -2654,7 +2662,7 @@ do
 			-- Drive through Roblox's normal character-control movement instead of
 			-- repositioning the root part every frame. Humanoid:Move feeds the normal
 			-- movement pipeline, so the game's flight controller can play its animations.
-			currentFlyMove = want
+			currentFlyMove = moveDir
 			if not moveBindActive then
 				moveBindActive = true
 				RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Input.Value + 1, function()
