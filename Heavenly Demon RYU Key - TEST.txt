@@ -13753,8 +13753,7 @@ local function renderWikiSection(filterText)
 	end
 	addCard(selected.Icon .. "  " .. selected.Title, selected.Description, 1, selected.Icon)
 
-	-- Screenshot gallery from the modular RyuHubWiki add-on.
-	-- Replace each rbxassetid://0 placeholder after the matching image is uploaded to Roblox.
+	-- Screenshot gallery uses the matching embedded WIKI_ART key for each card.
 	local imageOrder = 2
 	for _, imageEntry in ipairs(WIKI_IMAGE_CARDS[selected.Key] or {}) do
 		local searchable = (imageEntry.Name or "") .. " " .. (imageEntry.Caption or "") .. " " .. (imageEntry.Description or "")
@@ -13766,16 +13765,17 @@ local function renderWikiSection(filterText)
 			}, wikiEntriesHolder)
 			round(imageCard, 12)
 			border(imageCard, C.accent, 1, 0.45)
+			local wikiAsset = getWikiAsset(imageEntry.File)
 			local preview = makeInstance("ImageLabel", {
 				Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 94),
 				BackgroundColor3 = C.accentSoft, BorderSizePixel = 0,
-				Image = imageEntry.Image or "", ScaleType = Enum.ScaleType.Fit,
+				Image = wikiAsset or imageEntry.Image or "", ScaleType = Enum.ScaleType.Fit,
 			}, imageCard)
 			round(preview, 9)
-			if not imageEntry.Image or imageEntry.Image == "rbxassetid://0" then
+			if not wikiAsset and (not imageEntry.Image or imageEntry.Image == "rbxassetid://0") then
 				makeInstance("TextLabel", {
 					Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-					Text = "IMAGE SLOT  •  " .. tostring(imageEntry.File or "ASSET ID NEEDED"),
+					Text = "IMAGE LOAD FAILED  •  " .. tostring(imageEntry.File or "UNKNOWN ASSET"),
 					TextColor3 = C.sub, TextSize = 10, Font = Enum.Font.GothamBold,
 					TextWrapped = true,
 				}, preview)
