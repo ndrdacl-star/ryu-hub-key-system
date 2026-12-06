@@ -10666,7 +10666,6 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 	elseif not trackedDead and targetModel and targetModel == CONFIG._NPC_INSTANT_TRACKED_MODEL then
 		CONFIG._NPC_DEATH_ROTATED = nil
 	end
-	end
 end)
 
 task.spawn(function()
