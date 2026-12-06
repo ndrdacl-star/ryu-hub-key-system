@@ -9500,7 +9500,8 @@ do
 	local KIND_EMOJI = { Wings = "🦇", Presence = "✨" }
 	local shopPage = pages["Shop"]
 
-	-- Walk to the configured Shop Keeper position using normal Roblox pathfinding.
+	-- Go to the Shop Keeper with a controlled drop if the player is still airborne,
+	-- then use ordinary pathfinding for the remaining distance.
 	local SHOP_KEEPER_POSITION = Vector3.new(119, 271, 884)
 	local shopTravelToken = 0
 	local shopTravelFrame = makeInstance("Frame", {
@@ -9536,24 +9537,44 @@ do
 			return
 		end
 
-		shopTravelStatus.Text = "Walking to Shop Keeper..."
-		pushLog("Go to Shop: pathfinding to saved shop position")
 		task.spawn(function()
 			local target = SHOP_KEEPER_POSITION
+			local function stillValid()
+				return myToken == shopTravelToken and player.Character == character
+					and character.Parent and hrp.Parent and humanoid.Health > 0
+			end
+
+			-- If we're above the shop and airborne (usually still flying), send only
+			-- one normal jump input to leave flight and descend. Never teleport.
+			if hrp.Position.Y > target.Y + 8 and humanoid.FloorMaterial == Enum.Material.Air then
+				shopTravelStatus.Text = "Descending to Shop Keeper..."
+				pushLog("Go to Shop: descending before walking")
+				singleJump()
+				local landDeadline = os.clock() + 8
+				while stillValid() and humanoid.FloorMaterial == Enum.Material.Air
+					and os.clock() < landDeadline do
+					RunService.Heartbeat:Wait()
+				end
+				if not stillValid() then return end
+			end
+
+			-- Once down, walk the remaining distance using the game's pathfinding.
+			shopTravelStatus.Text = "Walking to Shop Keeper..."
+			pushLog("Go to Shop: pathfinding to saved shop position")
 			local path = PathfindingService:CreatePath({
 				AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 4,
 			})
 			local computed = pcall(function() path:ComputeAsync(hrp.Position, target) end)
-			if myToken ~= shopTravelToken then return end
+			if not stillValid() then return end
 			if not computed or path.Status ~= Enum.PathStatus.Success then
-				shopTravelStatus.Text = "No walkable route to Shop Keeper"
-				pushLog("Go to Shop: no path found")
+				shopTravelStatus.Text = "No walkable route — try again from nearby"
+				pushLog("Go to Shop: no walkable path found")
 				return
 			end
 
 			for _, waypoint in ipairs(path:GetWaypoints()) do
-				if myToken ~= shopTravelToken or not character.Parent or not hrp.Parent or humanoid.Health <= 0 then return end
-				if (hrp.Position - target).Magnitude <= 8 then break end
+				if not stillValid() then return end
+				if (hrp.Position - target).Magnitude <= 10 then break end
 				if waypoint.Action == Enum.PathWaypointAction.Jump then humanoid.Jump = true end
 
 				local reached = false
@@ -9562,8 +9583,7 @@ do
 				end)
 				humanoid:MoveTo(waypoint.Position)
 				local deadline = os.clock() + 7
-				while myToken == shopTravelToken and character.Parent and hrp.Parent
-					and humanoid.Health > 0 and not reached and os.clock() < deadline do
+				while stillValid() and not reached and os.clock() < deadline do
 					if (hrp.Position - waypoint.Position).Magnitude <= 3 then
 						reached = true
 						break
@@ -9573,18 +9593,19 @@ do
 				connection:Disconnect()
 				if not reached then
 					humanoid:MoveTo(hrp.Position)
-					shopTravelStatus.Text = "Path blocked — try Go to Shop again"
+					shopTravelStatus.Text = "Path blocked — press Go to Shop again"
 					pushLog("Go to Shop: path stopped before reaching the shop")
 					return
 				end
 			end
 
-			if myToken == shopTravelToken and hrp.Parent then
+			if stillValid() then
+				humanoid:MoveTo(hrp.Position)
 				if (hrp.Position - target).Magnitude <= 10 then
 					shopTravelStatus.Text = "Near Shop Keeper — purchase manually"
 					pushLog("Go to Shop: nearby; use the game's purchase prompt")
 				else
-					shopTravelStatus.Text = "Not close enough yet — try again"
+					shopTravelStatus.Text = "Still too far — try Go to Shop again"
 				end
 			end
 		end)
