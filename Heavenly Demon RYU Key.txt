@@ -2742,9 +2742,6 @@ do
 					equipTrainingToolForCategory(target.Category)
 				else
 					QUEST_API.npcReady = true
-					if QUEST_API.lockNpcAim then
-						pcall(QUEST_API.lockNpcAim, target.Ref and target.Ref.Name or target.Name)
-					end
 				end
 				recordGrindState(spot, target.Name, nil)
 				status(target.Kind == "npc" and "Scanning" or "ON")
@@ -5233,7 +5230,6 @@ local _, setMultiNpc = makeToggleRow(
 			if multiNpcState.enabled then
 				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
 				QUEST_API.npcReady = true
-				if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 			elseif CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 				QUEST_API.npcReady = false
 				QUEST_API.flyToNpc(false)
@@ -5263,7 +5259,6 @@ local function setMultiNpcSelection(slot, idx, spot)
 	if npcFarmEnabled and multiNpcState.enabled and multiNpcState.slot == slot then
 		teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
 		QUEST_API.npcReady = true
-		if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 	end
 	pushLog("Multi NPC Slot " .. tostring(slot) .. " -> " .. spot.Name)
 end
@@ -5293,11 +5288,9 @@ makeToggleRow(
 				if QUEST_API.cancelNpcTravel then pcall(QUEST_API.cancelNpcTravel) end
 				teleportOnceToPosition(pos, true)
 				QUEST_API.npcReady = true
-				if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 			elseif multiNpcState.enabled then
 				teleportOnceToPosition(pos)
 				QUEST_API.npcReady = true
-				if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 			elseif CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
 				QUEST_API.npcReady = false
 				QUEST_API.flyToNpc(false)
@@ -5483,7 +5476,6 @@ QUEST_API.setNpcFarm = function(on)
 		if multiNpcState.enabled then
 			teleportOnceToPosition(pos, CONFIG.NPC_INSTANT_TP)
 			QUEST_API.npcReady = true
-			if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 			npcTargetStatus.Text = "Target: " .. spot.Name .. " (Scanning)"
 		elseif CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 			QUEST_API.npcReady = false
@@ -5492,7 +5484,6 @@ QUEST_API.setNpcFarm = function(on)
 		else
 			teleportOnceToPosition(pos, CONFIG.NPC_INSTANT_TP)
 			QUEST_API.npcReady = true
-			if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 			npcTargetStatus.Text = "Target: " .. spot.Name .. " (Scanning)"
 		end
 	else
@@ -10647,7 +10638,7 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 		npcTargetStatus.Text = "Target: " .. spot.Name .. " (Waiting for respawn...)"
 		if multiNpcState.enabled then
 			multiNpcState.noTargetAt = multiNpcState.noTargetAt or os.clock()
-			if os.clock() - multiNpcState.noTargetAt >= 4 then
+			if os.clock() - multiNpcState.noTargetAt >= 0.1 then
 				multiNpcState.noTargetAt = nil
 				local nextSlot = multiNpcState.slot
 				for _ = 1, 3 do
@@ -10667,7 +10658,6 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 						if npcFarmEnabled and multiNpcState.enabled and selectedNpcIndex == nextIdx then
 							teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
 							QUEST_API.npcReady = true
-							if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, nextSpot.Name) end
 						end
 					end)
 				end
@@ -10690,6 +10680,7 @@ task.spawn(function()
 				local targetHum = targetModel and targetModel:FindFirstChildOfClass("Humanoid")
 				if targetModel and targetPart and targetHum and targetHum.Health > 0 then
 					lastFire = os.clock()
+					if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, targetModel.Name) end
 					fireSpherePunch(targetPart.Position)
 				end
 			end
