@@ -2896,8 +2896,7 @@ do
 					if alive() then pushLog("Fly: could not start flying (is flight unlocked?)") end
 					return
 				end
-				-- Enable noclip only after the game's double-jump flight has activated.
-				startTravelNoclip()
+				-- Keep normal character collision enabled during travel; flight must route around geometry.
 				oldCamType = workspace.CurrentCamera.CameraType
 				if target.Kind ~= "npc" and CONFIG.FLY_LOCK_CAMERA ~= false then
 					startCamera(hrp)
@@ -2910,9 +2909,9 @@ do
 				liftIntoOpenAir(route)
 				local lock = {
 					target = flyGoal,
-					tweenDist = rng:NextNumber(CONFIG.FLY_TWEEN_RANGE[1], CONFIG.FLY_TWEEN_RANGE[2]),
+					tweenDist = 3,
 				}
-				lock.lockDist = math.max((flyGoal - hrp.Position).Magnitude * (1 - CONFIG.FLY_LOCK_AT), lock.tweenDist + 25)
+				lock.lockDist = math.max((flyGoal - hrp.Position).Magnitude * (1 - CONFIG.FLY_LOCK_AT), 28)
 				pushLog(string.format("Flying to %s", target.SpotName))
 
 				local stuck, i, reached = 0, 1, false
@@ -2939,9 +2938,8 @@ do
 				end
 				if not (reached and alive()) then return end
 
-				-- last 15-30 studs: smooth tween, camera stays locked on the area
-				status("settling in")
-				if not tweenInto(hrp, flyGoal, alive) then return end
+				-- flyTo now reaches the actual destination; no final CFrame tween/snap.
+				status("reached destination")
 
 				-- unfly: toggle flight off until the game really stopped flying, then wait until we stand on the ground
 				releaseKeys()
