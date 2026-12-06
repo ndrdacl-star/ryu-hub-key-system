@@ -705,6 +705,7 @@ local bringNpcActive = CONFIG.BRING_NPC_ENABLED
 local bringOnlySelected = CONFIG.BRING_ONLY_SELECTED
 local spherePunchActive = CONFIG.SPHERE_PUNCH_ENABLED
 local selectedNpcIndex = 1
+CONFIG._RYU_MULTI_NPC_STATE = { enabled = false, indices = { 1, 2, 3 }, slot = 1, noTargetAt = nil }
 local selectedStatIndex = 1
 local statFarmEnabled = false
 
@@ -1967,6 +1968,18 @@ end
 
 local function getSelectedNpcSpot()
 	return CONFIG.NPC_FARM_SPOTS[selectedNpcIndex] or CONFIG.NPC_FARM_SPOTS[1]
+end
+
+CONFIG._RYU_MULTI_NPC_STATE.getSpot = function(slot)
+	local state = CONFIG._RYU_MULTI_NPC_STATE
+	local idx = state.indices[slot or state.slot]
+	return idx and CONFIG.NPC_FARM_SPOTS[idx] or nil
+end
+CONFIG._RYU_MULTI_NPC_STATE.isSelectedName = function(name)
+	local state = CONFIG._RYU_MULTI_NPC_STATE
+	local lower = string.lower(tostring(name or ""))
+	local spot = state.enabled and state.getSpot(state.slot) or getSelectedNpcSpot()
+	return spot ~= nil and string.find(lower, string.lower(spot.Name), 1, true) ~= nil
 end
 
 local function getSelectedStatOption()
@@ -6176,6 +6189,9 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 	selectedNpcIndex,
 	function(idx, spot)
 		selectedNpcIndex = idx
+		CONFIG._RYU_MULTI_NPC_STATE.indices[1] = idx
+		CONFIG._RYU_MULTI_NPC_STATE.slot = 1
+		CONFIG._RYU_MULTI_NPC_STATE.noTargetAt = nil
 		cachedTargetModel = nil
 		cachedTargetPart = nil
 		lastNpcScanTime = 0
@@ -6200,7 +6216,7 @@ local _, setBringNpc = makeToggleRow(
 	3,
 	"🧲",
 	"Auto Bring NPC",
-	"Pulls nearby living NPCs right in front of you without locking your movement.",
+	"[RISKIER] Pulls nearby NPCs toward you; may draw extra aggro.",
 	bringNpcActive,
 	function(val)
 		bringNpcActive = val
@@ -6215,7 +6231,7 @@ makeToggleRow(
 	4,
 	"🎯",
 	"Bring Only Selected NPC",
-	"ON: pulls NPCs matching selected spot name • OFF: pulls any living NPC in range.",
+	"[SAFER] Limits pulls to the selected NPC type; OFF is riskier because it can pull other NPCs.",
 	bringOnlySelected,
 	function(val)
 		bringOnlySelected = val
@@ -6228,7 +6244,7 @@ local _, setSpherePunch = makeToggleRow(
 	5,
 	"✦",
 	"Sphere Punch",
-	"Automatically fires Skill_SpherePunch whenever you are near a living NPC.",
+	"[RISKIER] Automatically attacks nearby NPCs; keep an eye on health and incoming damage.",
 	spherePunchActive,
 	function(val)
 		spherePunchActive = val
@@ -6250,10 +6266,74 @@ makeToggleRow(
 	end
 )
 
+-- Multi-stop controls are locally scoped to protect Luau's 200-register limit.
+do
+makeToggleRow(
+	farmPage, 3, "⇄", "Multi NPC Farm (Max 3)",
+	"[RISKIER] Rotates through up to three selected NPC areas after each confirmed NPC death.",
+	false,
+	function(on)
+		CONFIG._RYU_MULTI_NPC_STATE.enabled = on == true
+		CONFIG._RYU_MULTI_NPC_STATE.slot = 1
+		CONFIG._RYU_MULTI_NPC_STATE.noTargetAt = nil
+		selectedNpcIndex = CONFIG._RYU_MULTI_NPC_STATE.indices[1] or 1
+		cachedTargetModel, cachedTargetPart = nil, nil
+		lastNpcScanTime = 0
+		if npcFarmEnabled then
+			local spot = getSelectedNpcSpot()
+			if CONFIG._RYU_MULTI_NPC_STATE.enabled then
+				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+				QUEST_API.npcReady = true
+			elseif CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
+				QUEST_API.npcReady = false
+				QUEST_API.flyToNpc(false)
+			else
+				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+				QUEST_API.npcReady = true
+			end
+		end
+		pushLog("Multi NPC Farm: " .. (CONFIG._RYU_MULTI_NPC_STATE.enabled and "ON" or "OFF"))
+	end
+)
+
+local function setMultiNpcSelection(slot, idx, spot)
+	for other = 1, 3 do
+		if other ~= slot and CONFIG._RYU_MULTI_NPC_STATE.indices[other] == idx then
+			CONFIG._RYU_MULTI_NPC_STATE.indices[other] = nil
+		end
+	end
+	CONFIG._RYU_MULTI_NPC_STATE.indices[slot] = idx
+	if slot == 1 then
+		selectedNpcIndex = idx
+		CONFIG._RYU_MULTI_NPC_STATE.slot = 1
+	end
+	CONFIG._RYU_MULTI_NPC_STATE.noTargetAt = nil
+	cachedTargetModel, cachedTargetPart = nil, nil
+	lastNpcScanTime = 0
+	if npcFarmEnabled and CONFIG._RYU_MULTI_NPC_STATE.enabled and CONFIG._RYU_MULTI_NPC_STATE.slot == slot then
+		teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+		QUEST_API.npcReady = true
+	end
+	pushLog("Multi NPC Slot " .. tostring(slot) .. " -> " .. spot.Name)
+end
+
+local _, setNpcSlot2 = makeSearchDropdownRow(
+	farmPage, 4, "②", "NPC Stop 2", "[RISKIER] Optional second stop; adds another area to the rotation.",
+	function() return CONFIG.NPC_FARM_SPOTS end, CONFIG._RYU_MULTI_NPC_STATE.indices[2],
+	function(idx, spot) setMultiNpcSelection(2, idx, spot) end
+)
+local _, setNpcSlot3 = makeSearchDropdownRow(
+	farmPage, 5, "③", "NPC Stop 3", "[RISKIER] Optional third stop; adds another area to the rotation.",
+	function() return CONFIG.NPC_FARM_SPOTS end, CONFIG._RYU_MULTI_NPC_STATE.indices[3],
+	function(idx, spot) setMultiNpcSelection(3, idx, spot) end
+)
+
+end
+
 -- Instant NPC travel option; scoped in its own block to avoid top-level local pressure.
 do
 	makeToggleRow(farmPage, 11, "⚡", "Instant NPC TP",
-		"Directly teleports to the selected NPC instead of tweening or flying.",
+		"[RISKIER] Instant movement is faster but more likely to trigger server correction; use Fly To NPC for safer travel.",
 		CONFIG.NPC_INSTANT_TP,
 		function(on)
 			CONFIG.NPC_INSTANT_TP = on == true
@@ -6294,7 +6374,7 @@ do
 		Position = UDim2.fromOffset(52, 7),
 		Size = UDim2.new(1, -132, 0, 18),
 		BackgroundTransparency = 1,
-		Text = "NPC Tween Speed",
+		Text = "NPC Tween Speed  •  higher = riskier",
 		TextColor3 = C.text,
 		TextSize = 13,
 		Font = Enum.Font.GothamBold,
@@ -6366,7 +6446,7 @@ do
 end
 
 makeToggleRow(farmPage, 6, "🕊", "Fly To NPC Spot",
-	"ON: fly to the NPC spot (waits 5-15s after dying, then flies back). OFF: teleport.",
+	"[SAFER] Uses slower flight and a respawn wait; turn OFF for direct travel, which is riskier.",
 	CONFIG.FLY_TO_NPC,
 	function(val)
 		CONFIG.FLY_TO_NPC = val
@@ -11526,7 +11606,7 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 	end
 
 	if not npcFarmEnabled then return end
-	if CONFIG.FLY_TO_NPC and not QUEST_API.npcReady then return end -- still flying / waiting after a death
+	if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and not QUEST_API.npcReady then return end -- still flying / waiting after a death
 
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -11544,16 +11624,18 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 
+	local state = CONFIG._RYU_MULTI_NPC_STATE
 	local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
 	local trackedModel = CONFIG._NPC_INSTANT_TRACKED_MODEL
 	local trackedHum = CONFIG._NPC_INSTANT_TRACKED_HUM
-	local trackedDead = trackedModel ~= nil and (not trackedModel.Parent or (trackedHum and trackedHum.Health <= 0))
+	local trackedDead = trackedModel ~= nil and (not trackedModel.Parent or not trackedHum or trackedHum.Health <= 0)
 	if trackedDead then CONFIG._NPC_INSTANT_DEATH_PENDING = true end
 	if targetModel and targetPart then
+		state.noTargetAt = nil
 		if not trackedModel then
 			CONFIG._NPC_INSTANT_TRACKED_MODEL = targetModel
 			CONFIG._NPC_INSTANT_TRACKED_HUM = targetModel:FindFirstChildOfClass("Humanoid")
-		elseif CONFIG.NPC_INSTANT_TP and CONFIG._NPC_INSTANT_DEATH_PENDING and targetModel ~= trackedModel then
+		elseif CONFIG.NPC_INSTANT_TP and not state.enabled and CONFIG._NPC_INSTANT_DEATH_PENDING and targetModel ~= trackedModel then
 			local standOff = targetPart.Position - targetPart.CFrame.LookVector * 7 + Vector3.new(0, 2, 0)
 			teleportOnceToPosition(standOff, true)
 			QUEST_API.npcReady = true
@@ -11561,10 +11643,41 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 			CONFIG._NPC_INSTANT_TRACKED_HUM = targetModel:FindFirstChildOfClass("Humanoid")
 			CONFIG._NPC_INSTANT_DEATH_PENDING = nil
 		end
-		local bringSuffix = bringNpcActive and (" • Bringing (" .. tostring(pulled) .. ")") or ""
-		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (Alive)" .. bringSuffix
+		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (Alive)" .. (bringNpcActive and (" • Bringing (" .. tostring(pulled) .. ")") or "")
 	else
 		npcTargetStatus.Text = "Target: " .. spot.Name .. " (Waiting for respawn...)"
+	end
+
+	-- Multi-stop mode advances only after a confirmed death, never after a temporary scan miss.
+	if trackedDead and state.enabled and not CONFIG._NPC_DEATH_ROTATED then
+		CONFIG._NPC_DEATH_ROTATED = true
+		local nextSlot = state.slot
+		for _ = 1, 3 do
+			nextSlot = (nextSlot % 3) + 1
+			if state.indices[nextSlot] then break end
+		end
+		local nextIdx = state.indices[nextSlot]
+		if nextIdx and nextIdx ~= selectedNpcIndex then
+			state.slot = nextSlot
+			selectedNpcIndex = nextIdx
+			local nextSpot = getSelectedNpcSpot()
+			cachedTargetModel, cachedTargetPart = nil, nil
+			lastNpcScanTime = 0
+			CONFIG._NPC_INSTANT_TRACKED_MODEL = nil
+			CONFIG._NPC_INSTANT_TRACKED_HUM = nil
+			CONFIG._NPC_INSTANT_DEATH_PENDING = nil
+			npcTargetStatus.Text = "Moving to: " .. nextSpot.Name
+			task.defer(function()
+				if npcFarmEnabled and state.enabled and selectedNpcIndex == nextIdx then
+					teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+					QUEST_API.npcReady = true
+				end
+			end)
+		else
+			CONFIG._NPC_DEATH_ROTATED = nil
+		end
+	elseif not trackedDead and targetModel and targetModel == CONFIG._NPC_INSTANT_TRACKED_MODEL then
+		CONFIG._NPC_DEATH_ROTATED = nil
 	end
 end)
 
