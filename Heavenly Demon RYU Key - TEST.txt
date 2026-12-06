@@ -3992,7 +3992,7 @@ if CONFIG.BACKGROUND_IMAGE ~= "" then
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Image = CONFIG.BACKGROUND_IMAGE,
-		ImageTransparency = 0.14,
+		ImageTransparency = 0.02,
 		ScaleType = Enum.ScaleType.Crop,
 		ZIndex = 1,
 	}, win)
@@ -4001,7 +4001,7 @@ if CONFIG.BACKGROUND_IMAGE ~= "" then
 		Name = "BackgroundTint",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.fromRGB(10, 11, 15),
-		BackgroundTransparency = 0.8,
+		BackgroundTransparency = 0.93,
 		BorderSizePixel = 0,
 		ZIndex = 1,
 	}, bgImg)
@@ -4039,7 +4039,7 @@ end
 local topBar = makeInstance("Frame", {
 	Size = UDim2.new(1, 0, 0, 42),
 	BackgroundColor3 = C.header,
-	BackgroundTransparency = CONFIG.BACKGROUND_IMAGE ~= "" and 0.22 or 0,
+	BackgroundTransparency = CONFIG.BACKGROUND_IMAGE ~= "" and 0.42 or 0,
 	BorderSizePixel = 0,
 	ZIndex = 10,
 }, win)
@@ -4306,7 +4306,7 @@ local sidebar = makeInstance("ScrollingFrame", {
 	Position = UDim2.fromOffset(8, 48),
 	Size = UDim2.new(0, 152, 1, -56),
 	BackgroundColor3 = C.sidebar,
-	BackgroundTransparency = CONFIG.BACKGROUND_IMAGE ~= "" and 0.30 or 0,
+	BackgroundTransparency = CONFIG.BACKGROUND_IMAGE ~= "" and 0.48 or 0,
 	BorderSizePixel = 0,
 	ScrollingEnabled = true,
 	Active = true,
@@ -4473,7 +4473,7 @@ local function buildMainOverview()
 		LayoutOrder = 1,
 		Size = UDim2.new(1, 0, 0, 174),
 		BackgroundColor3 = C.card,
-		BackgroundTransparency = 0.12,
+		BackgroundTransparency = 0.48,
 		BorderSizePixel = 0,
 	}, overviewPage)
 	round(overviewCard, 16)
@@ -4540,7 +4540,7 @@ local function buildMainOverview()
 		LayoutOrder = 2,
 		Size = UDim2.new(1, 0, 0, 66),
 		BackgroundColor3 = C.cardAlt,
-		BackgroundTransparency = 0.12,
+		BackgroundTransparency = 0.46,
 		BorderSizePixel = 0,
 	}, overviewPage)
 	round(sessionCard, 14)
@@ -5180,7 +5180,7 @@ do
 		end
 	end
 
-	makeToggleRow(pages["Main"], 4, "🌙", "AFK Farm",
+	makeToggleRow(pages["Main"], 3, "🌙", "AFK Farm",
 		"Master ON/OFF switch. Hides the main UI and shows live farming status; OFF returns to the main UI.",
 		false, function(enabled) setAfkMode(enabled) end)
 
