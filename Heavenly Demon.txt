@@ -4858,9 +4858,13 @@ do
 		local boxCFrame, boxSize = clone:GetBoundingBox()
 		local height = math.max(boxSize.Y, 4)
 		local focus = boxCFrame.Position + Vector3.new(0, height * 0.03, 0)
-		local distance = math.max(5, height * 1.55)
-		characterCamera.FieldOfView = 35
-		characterCamera.CFrame = CFrame.lookAt(focus + Vector3.new(0, height * 0.06, -distance), focus)
+		characterCamera.FieldOfView = 32
+		-- The preview is portrait-shaped: use a generous distance so the entire
+		-- avatar (including hair, wings and accessories) stays inside the frame.
+		local distance = math.max(6, (height * 0.5) / math.tan(math.rad(characterCamera.FieldOfView * 0.5)) * 1.28)
+		local cloneRoot = clone:FindFirstChild("HumanoidRootPart")
+		local front = cloneRoot and cloneRoot.CFrame.LookVector or Vector3.new(0, 0, -1)
+		characterCamera.CFrame = CFrame.lookAt(focus + front * distance + Vector3.new(0, height * 0.04, 0), focus)
 		characterStateLabel.Text = player.DisplayName
 	end
 	player.CharacterAdded:Connect(function()
@@ -4883,6 +4887,19 @@ do
 				pair.target.C1 = pair.source.C1
 				pair.target.Transform = pair.source.Transform
 			end
+		end
+		-- Keep the model facing the same direction as the real character, then
+		-- place the camera directly in front of that direction (not at a fixed
+		-- world-side angle). Reframe continuously so the complete rig remains visible.
+		local sourceRoot = previewSource:FindFirstChild("HumanoidRootPart")
+		local cloneRoot = previewClone:FindFirstChild("HumanoidRootPart")
+		if sourceRoot and cloneRoot and sourceRoot:IsA("BasePart") and cloneRoot:IsA("BasePart") then
+			cloneRoot.CFrame = CFrame.new(cloneRoot.Position) * (sourceRoot.CFrame - sourceRoot.Position)
+			local boxCFrame, boxSize = previewClone:GetBoundingBox()
+			local height = math.max(boxSize.Y, 4)
+			local focus = boxCFrame.Position + Vector3.new(0, height * 0.03, 0)
+			local distance = math.max(6, (height * 0.5) / math.tan(math.rad(characterCamera.FieldOfView * 0.5)) * 1.28)
+			characterCamera.CFrame = CFrame.lookAt(focus + cloneRoot.CFrame.LookVector * distance + Vector3.new(0, height * 0.04, 0), focus)
 		end
 		for _, pair in ipairs(previewPartPairs or {}) do
 			if pair.source.Parent and pair.target.Parent then
