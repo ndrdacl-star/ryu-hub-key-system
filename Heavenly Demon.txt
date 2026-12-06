@@ -4811,6 +4811,27 @@ do
 		end
 		previewSource = character
 		previewClone = clone
+		-- Pair corresponding instances by their parent/child hierarchy, not by
+		-- GetDescendants() list order (which can differ for accessories/body parts).
+		local function pairCharacterTree(sourceNode, cloneNode)
+			if sourceNode:IsA("BasePart") and cloneNode:IsA("BasePart") then
+				table.insert(previewPairs, { source = sourceNode, target = cloneNode })
+			end
+			local sourceChildren = sourceNode:GetChildren()
+			local cloneChildren = cloneNode:GetChildren()
+			local used = {}
+			for _, sourceChild in ipairs(sourceChildren) do
+				for index, cloneChild in ipairs(cloneChildren) do
+					if not used[index] and cloneChild.Name == sourceChild.Name
+						and cloneChild.ClassName == sourceChild.ClassName then
+						used[index] = true
+						pairCharacterTree(sourceChild, cloneChild)
+						break
+					end
+				end
+			end
+		end
+		pairCharacterTree(character, clone)
 		for _, object in ipairs(clone:GetDescendants()) do
 			if object:IsA("Script") or object:IsA("LocalScript") then
 				object:Destroy()
@@ -4823,19 +4844,6 @@ do
 			end
 		end
 		clone.Parent = characterWorld
-		local sourceParts, cloneParts = {}, {}
-		for _, object in ipairs(character:GetDescendants()) do
-			if object:IsA("BasePart") then table.insert(sourceParts, object) end
-		end
-		for _, object in ipairs(clone:GetDescendants()) do
-			if object:IsA("BasePart") then table.insert(cloneParts, object) end
-		end
-		for index, sourcePart in ipairs(sourceParts) do
-			local clonePart = cloneParts[index]
-			if clonePart and clonePart.Name == sourcePart.Name then
-				table.insert(previewPairs, { source = sourcePart, target = clonePart })
-			end
-		end
 		local boxCFrame, boxSize = clone:GetBoundingBox()
 		local height = math.max(boxSize.Y, 4)
 		local focus = boxCFrame.Position + Vector3.new(0, height * 0.04, 0)
