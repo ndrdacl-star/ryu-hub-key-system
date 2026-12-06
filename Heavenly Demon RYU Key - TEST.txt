@@ -16419,7 +16419,9 @@ end
 					if CONFIG.AUTO_FARM_JF then table.insert(active, "JF FARM") end
 					if CONFIG.AUTO_BEST_AREA then table.insert(active, "BEST AREA") end
 					if CONFIG.WEIGHT_GRIND then table.insert(active, "WEIGHT GRIND") end
-					mode = #active > 0 and ("DEFAULT  •  " .. table.concat(active, " + ")) or "DEFAULT  •  NO FARM TOGGLES ENABLED"
+					-- If the player has not enabled a normal farm toggle, AFK must still do useful work.
+					-- Fall back to the real Sath quest progression controller instead of idling.
+					mode = #active > 0 and ("DEFAULT  •  " .. table.concat(active, " + ")) or "AUTO PROGRESSION"
 				else
 					wantsQuest = goals.QUESTS == true
 					wantsNpc = goals.NPC == true
@@ -16459,7 +16461,7 @@ end
 						report("AUTO PROGRESSION  •  STARTING QUEST CONTROLLER")
 					elseif not customMode then
 						-- When Auto Progression is switched off, release its quest controller.
-						if runtime.lastMode == "DEFAULT" then applyQuest(false) end
+                        -- The previous-mode transition above already releases Auto Progression.
 						report(mode)
 					elseif mode == "MAIN QUESTS" then
 						setNpc(false); setStats(false); applyQuest(true)
