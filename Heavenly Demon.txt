@@ -41,7 +41,7 @@ local CONFIG = {
 	-- Auto Farm Stats travel: fly directly to the area instead of teleporting.
 	-- Needs flight unlocked in game (double jump). Works with keyboard or touch controls.
 	FLY_TO_STAT           = true,
-	FLY_LOCK_CAMERA       = true,           -- lock the camera onto the flight route during stat-area travel
+	FLY_LOCK_CAMERA       = true,           -- lock the camera onto every flight destination (stat areas and NPC farm spots)
 	FLY_SPEED_PERCENT     = 1.5,            -- fly at this fraction of the player's own flying speed (1.0 = 100%, 1.5 = 150%)
 	FLY_SPEED             = 250,            -- fallback studs/second if the player's flying speed could not be measured
 	FLY_TOGGLE_KEY        = Enum.KeyCode.Space, -- double-tapped to start / stop flying
@@ -2660,7 +2660,7 @@ do
 		-- Blend route changes so the camera and touch joystick ease into turns
 		-- instead of snapping whenever obstacle avoidance selects a new heading.
 		local smoothedMoveDir = look.Magnitude > 0.001 and look.Unit or Vector3.new(0, 0, -1)
-		cameraFocus = lock and lock.target or goal
+		cameraFocus = lock and (lock.cameraTarget or lock.target) or goal
 		local startDir = goal - hrp.Position
 		local best, bestAt = math.huge, os.clock()
 		local lastPos, speed, pulse, idle = hrp.Position, 50, 0, 0
@@ -2680,7 +2680,7 @@ do
 			end
 			local gGoal = locked and lock.target or goal
 			-- Refresh the camera's look-at point every frame, including the lock target.
-			cameraFocus = lock and lock.target or gGoal
+			cameraFocus = lock and (lock.cameraTarget or lock.target) or gGoal
 			local gRadius = locked and lock.tweenDist or radius
 			local gPass = passThrough and not locked
 
@@ -2987,17 +2987,20 @@ do
 				end
 				-- Keep normal character collision enabled during travel; flight must route around geometry.
 				oldCamType = workspace.CurrentCamera.CameraType
-				if (target.Kind ~= "npc" or isPrimal) and CONFIG.FLY_LOCK_CAMERA ~= false then
-					startCamera(hrp)
-				else
-					measureFlySpeed(hrp, alive) -- first trip only
+				if CONFIG.FLY_LOCK_CAMERA ~= false then
+					startCamera(hrp) -- destination lock applies to every stat area and NPC farm position
+				end
+				if not flyBaseSpeed then
+					measureFlySpeed(hrp, alive) -- first trip only; retain the existing speed measurement
 					if not alive() then return end
+					if CONFIG.FLY_LOCK_CAMERA ~= false then startCamera(hrp) end -- measurement releases controls; reassert the lock
 				end
 
 				local route = buildRoute(hrp.Position, flyGoal)
 				liftIntoOpenAir(route)
 				local lock = {
 					target = flyGoal,
+					cameraTarget = approach,
 					tweenDist = 10,
 				}
 				lock.lockDist = math.max((flyGoal - hrp.Position).Magnitude * (1 - CONFIG.FLY_LOCK_AT), 28)
@@ -3035,7 +3038,7 @@ do
 					status("flying to Primal drop point")
 					local dropRoute = buildRoute(hrp.Position, dropGoal)
 					liftIntoOpenAir(dropRoute)
-					local dropLock = { target = dropGoal, tweenDist = 8 }
+					local dropLock = { target = dropGoal, cameraTarget = finalSpot, tweenDist = 8 }
 					dropLock.lockDist = math.max((dropGoal - hrp.Position).Magnitude * (1 - CONFIG.FLY_LOCK_AT), 24)
 					local dropIndex, dropStuck, dropReached = 1, 0, false
 					while dropIndex <= #dropRoute and alive() do
