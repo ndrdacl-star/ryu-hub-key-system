@@ -5371,6 +5371,10 @@ end)
 
 -- used by Auto Sath Quest to farm the quest's NPC objectives
 QUEST_API.selectNpc = function(name)
+	-- Quest objectives take priority over the optional multi-stop rotation.
+	multiNpcState.enabled = false
+	multiNpcState.slot = 1
+	multiNpcState.noTargetAt = nil
 	for idx, spot in ipairs(CONFIG.NPC_FARM_SPOTS) do
 		if string.lower(spot.Name) == string.lower(name) then
 			if selectedNpcIndex ~= idx then
@@ -10161,7 +10165,12 @@ local function collectLivingNPCs(fromPos, preferredName, onlyPreferred)
 
 			local dist = (root.Position - fromPos).Magnitude
 			if dist <= CONFIG.MAX_NPC_RANGE then
-				local nameMatches = (prefLower == "") or string.find(entry.LowerName, prefLower, 1, true) ~= nil
+				local nameMatches
+			if multiNpcState.enabled then
+				nameMatches = multiNpcState.isSelectedName(entry.Model.Name)
+			else
+				nameMatches = (prefLower == "") or string.find(entry.LowerName, prefLower, 1, true) ~= nil
+			end
 				if not onlyPreferred or nameMatches then
 					table.insert(matches, {
 						Model = model,
