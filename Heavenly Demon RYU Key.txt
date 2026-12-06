@@ -1977,7 +1977,7 @@ local function teleportOnceToPosition(pos)
 		end)
 		local goal = CFrame.new(pos) * hrp.CFrame.Rotation
 		-- Smooth, visibly continuous travel at a steady pace; duration scales with distance.
-		local speed = math.clamp(tonumber(CONFIG.NPC_TWEEN_SPEED) or 65, 20, 120)
+		local speed = math.clamp(tonumber(CONFIG.NPC_TWEEN_SPEED) or 65, 20, 500)
 		local info = TweenInfo.new(math.max(0.35, dist / speed), Enum.EasingStyle.Linear)
 		local tw = TweenService:Create(hrp, info, { CFrame = goal })
 		tw:Play()
@@ -5264,7 +5264,7 @@ local _, setNpcSlot3 = makeSearchDropdownRow(
 
 -- Adjustable NPC travel pace. Slider is isolated to avoid increasing main-chunk locals.
 (function()
-	local minSpeed, maxSpeed = 20, 120
+	local minSpeed, maxSpeed = 20, 500
 	local row = makeInstance("Frame", {
 		LayoutOrder = 6,
 		Size = UDim2.new(1, 0, 0, 76),
