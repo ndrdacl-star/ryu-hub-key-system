@@ -41,7 +41,7 @@ local CONFIG = {
 	-- Auto Farm Stats travel: fly directly to the area instead of teleporting.
 	-- Needs flight unlocked in game (double jump). Works with keyboard or touch controls.
 	FLY_TO_STAT           = true,
-	FLY_LOCK_CAMERA       = false,          -- false: camera stays free, only the character is moved along the route
+	FLY_LOCK_CAMERA       = true,           -- lock the camera onto the flight route during stat-area travel
 	FLY_SPEED_PERCENT     = 1.5,            -- fly at this fraction of the player's own flying speed (1.0 = 100%, 1.5 = 150%)
 	FLY_SPEED             = 250,            -- fallback studs/second if the player's flying speed could not be measured
 	FLY_TOGGLE_KEY        = Enum.KeyCode.Space, -- double-tapped to start / stop flying
@@ -51,7 +51,7 @@ local CONFIG = {
 	FLY_SIDE_SPREAD       = 0.12,           -- how far a bend may swing sideways (fraction of the distance)
 	FLY_MAX_SIDE          = 150,            -- ...but never more than this many studs
 	FLY_AVOID_RADIUS      = 5,              -- clearance kept from walls / rocks (studs)
-	FLY_LOOK_AHEAD        = { 50, 100 },    -- obstacle scan distance: keep a 50-100 stud look-ahead
+	FLY_LOOK_AHEAD        = { 200, 300 },   -- scan 200-300 studs ahead for route obstacles
 	FLY_CAM_TURN          = 160,            -- fastest the camera may turn sideways (degrees per second)
 	FLY_CAM_TILT          = 110,             -- fastest the camera may tilt up / down (degrees per second)
 	FLY_WALK_SPEED        = 32,             -- walking speed while recording / following a door path
@@ -2323,9 +2323,12 @@ do
 
 	-- { turn sideways, tilt up }, smallest change of course first
 	local AVOID_ANGLES = {
-		{ 0, 25 }, { 30, 0 }, { -30, 0 }, { 30, 25 }, { -30, 25 }, { 0, 50 },
-		{ 60, 0 }, { -60, 0 }, { 60, 35 }, { -60, 35 }, { 0, 75 },
-		{ 95, 15 }, { -95, 15 }, { 135, 35 }, { -135, 35 }, { 0, -35 },
+		-- Check both sides first, then combine lateral turns with climbs.
+		{ 30, 0 }, { -30, 0 }, { 55, 0 }, { -55, 0 },
+		{ 85, 0 }, { -85, 0 }, { 125, 0 }, { -125, 0 },
+		{ 0, 30 }, { 0, 55 }, { 0, 80 }, { 0, -35 }, { 0, -60 },
+		{ 30, 30 }, { -30, 30 }, { 55, 35 }, { -55, 35 },
+		{ 85, 30 }, { -85, 30 }, { 125, 40 }, { -125, 40 },
 	}
 
 	local function steerAround(pos, want, length, params, side)
