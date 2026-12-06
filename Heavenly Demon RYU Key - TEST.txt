@@ -5201,6 +5201,10 @@ do
 	end)
 
 	afkState.setEnabled = setAfkMode
+	-- Keep the AFK screen switch beside its own setter, matching the working backup.
+	makeToggleRow(mainPage, 4, "🌙", "AFK Farm",
+		"Master ON/OFF switch. Hides the main UI and shows live farming status; OFF returns to the main UI.",
+		false, function(enabled) setAfkMode(enabled) end)
 	afkState.refresh = function() end
 	afkState.setStatus = function(message)
 		if afkRunStatus and afkRunStatus.Parent then
@@ -5343,16 +5347,6 @@ genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
     reputationTarget = "VILLAIN",
 }
 local mainPage = pages["Dashboard"]
--- Restore the original AFK statistics-screen master toggle in the Main/Dashboard list.
--- This is the control that opens the existing black overlay and its live statistics.
-makeToggleRow(mainPage, 4, "🌙", "AFK Farm",
-	"Shows the black AFK statistics screen with live stats and farm status. Turn OFF to return to the main UI.",
-	false, function(enabled)
-		local afkStateRef = genv.RYU_HUB_AFK_STATE
-		if afkStateRef and type(afkStateRef.setEnabled) == "function" then
-			afkStateRef.setEnabled(enabled)
-		end
-	end)
 -- Player kill-farm controls: choose a category separately from the enable toggle.
 do
 	local categories = { "VILLAIN", "INNOCENT", "HERO" }
