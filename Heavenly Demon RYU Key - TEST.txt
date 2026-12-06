@@ -5936,10 +5936,12 @@ makeToggleRow(
 	"[RISKIER] Rotates through up to three selected NPC areas after each confirmed NPC death.",
 	false,
 	function(on)
+		if on and npcFarmEnabled and QUEST_API.setNpcFarm then
+			QUEST_API.setNpcFarm(false)
+		end
 		CONFIG._RYU_MULTI_NPC_STATE.enabled = on == true
 		CONFIG._RYU_MULTI_NPC_STATE.slot = 1
 		CONFIG._RYU_MULTI_NPC_STATE.noTargetAt = nil
-		selectedNpcIndex = CONFIG._RYU_MULTI_NPC_STATE.indices[1] or 1
 		cachedTargetModel, cachedTargetPart = nil, nil
 		lastNpcScanTime = 0
 		if CONFIG._RYU_MULTI_NPC_STATE.enabled then
@@ -5964,7 +5966,6 @@ local function setMultiNpcSelection(slot, idx, spot)
 	end
 	CONFIG._RYU_MULTI_NPC_STATE.indices[slot] = idx
 	if slot == 1 then
-		selectedNpcIndex = idx
 		CONFIG._RYU_MULTI_NPC_STATE.slot = 1
 	end
 	CONFIG._RYU_MULTI_NPC_STATE.noTargetAt = nil
@@ -5982,13 +5983,18 @@ local function setMultiNpcSelection(slot, idx, spot)
 	pushLog("Multi NPC Slot " .. tostring(slot) .. " -> " .. spot.Name)
 end
 
+local _, setNpcSlot1 = makeSearchDropdownRow(
+	farmPage, 8, "①", "NPC Stop 1", "[RISKIER] First independent stop used only by Multi NPC Farm.",
+	function() return CONFIG.NPC_FARM_SPOTS end, CONFIG._RYU_MULTI_NPC_STATE.indices[1],
+	function(idx, spot) setMultiNpcSelection(1, idx, spot) end
+)
 local _, setNpcSlot2 = makeSearchDropdownRow(
-	farmPage, 8, "②", "NPC Stop 2", "[RISKIER] Optional second stop; adds another area to the rotation.",
+	farmPage, 9, "②", "NPC Stop 2", "[RISKIER] Optional second stop; adds another area to the rotation.",
 	function() return CONFIG.NPC_FARM_SPOTS end, CONFIG._RYU_MULTI_NPC_STATE.indices[2],
 	function(idx, spot) setMultiNpcSelection(2, idx, spot) end
 )
 local _, setNpcSlot3 = makeSearchDropdownRow(
-	farmPage, 9, "③", "NPC Stop 3", "[RISKIER] Optional third stop; adds another area to the rotation.",
+	farmPage, 10, "③", "NPC Stop 3", "[RISKIER] Optional third stop; adds another area to the rotation.",
 	function() return CONFIG.NPC_FARM_SPOTS end, CONFIG._RYU_MULTI_NPC_STATE.indices[3],
 	function(idx, spot) setMultiNpcSelection(3, idx, spot) end
 )
