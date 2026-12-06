@@ -2188,7 +2188,7 @@ do
 
 	-- Forward: W + the same "move forward" the thumbstick sends. If that does not move
 	-- the character, the thumbstick itself is dragged upwards.
-	local forward, useStick, stickPoint = false, false, nil
+	local forward, useStick, stickPoint = false, UserInputService.TouchEnabled, nil
 	local moveBindActive, currentFlyMove, activeMoveAlive = false, Vector3.zero, nil
 	local FORWARD_BIND = "RYUFlyForward"
 
@@ -2623,10 +2623,11 @@ do
 	-- trip flown) the remaining route points are dropped, the camera locks straight onto the area and the flight
 	-- ends tweenDist studs away (15-30) so a tween can finish the job. Returns true, "lock" in that case.
 	local function flyTo(hrp, goal, radius, alive, passThrough, lock)
-		-- Keep the game's flight input active while the route controller steers.
-		-- The route callback below supplies the world-space heading, so do not
-		-- also bind the camera-forward movement callback here.
-		setForward(true, false)
+		-- Keep the normal forward control held during flight. On touch devices
+		-- this presses the virtual thumbstick; the scripted camera turns toward
+		-- the route heading so "forward" follows the selected flight direction.
+		-- Desktop keeps using the normal W / forward control.
+		setForward(true, true)
 		local look = camDir or workspace.CurrentCamera.CFrame.LookVector
 		local yaw = math.atan2(-look.X, -look.Z)
 		local pitch = math.asin(math.clamp(look.Y, -0.98, 0.98))
@@ -2699,22 +2700,9 @@ do
 			end
 			camDir = aim
 
-			-- Drive through Roblox's normal character-control movement instead of
-			-- repositioning the root part every frame. Humanoid:Move feeds the normal
-			-- movement pipeline, so the game's flight controller can play its animations.
-			currentFlyMove = moveDir
-			if not moveBindActive then
-				moveBindActive = true
-				local routeHumanoid = hrp.Parent and hrp.Parent:FindFirstChildOfClass("Humanoid")
-				RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Last.Value - 1, function()
-					if activeMoveAlive and activeMoveAlive() and routeHumanoid and routeHumanoid.Parent then
-						routeHumanoid:Move(currentFlyMove, false)
-					elseif routeHumanoid and routeHumanoid.Parent then
-						routeHumanoid:Move(Vector3.zero, false)
-					end
-				end)
-			end
-			activeMoveAlive = alive
+			-- Movement is supplied by the held normal forward control above:
+			-- the virtual thumbstick on touch devices, or W on desktop.
+			-- Do not also call Humanoid:Move here; that can override the joystick.
 			idle = 0
 
 			-- going around something may take you further away for a while, that is not "stuck"
