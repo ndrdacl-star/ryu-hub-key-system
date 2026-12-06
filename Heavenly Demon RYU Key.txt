@@ -10621,9 +10621,29 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 	local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
 	if targetModel and targetPart then
 		multiNpcState.noTargetAt = nil
+		-- Instant mode follows each newly spawned selected NPC model, not just its fixed spawn coordinates.
+		-- The slot key makes this work independently for each stop in Multi NPC Farm.
+		if CONFIG.NPC_INSTANT_TP then
+			local slotKey = multiNpcState.enabled and multiNpcState.slot or selectedNpcIndex
+			local modelName = string.lower(targetModel.Name)
+			local expectedName = string.lower(spot.Name)
+			local isSelectedNpc = multiNpcState.enabled
+				and multiNpcState.isSelectedName(targetModel.Name)
+				or string.find(modelName, expectedName, 1, true) ~= nil
+			if isSelectedNpc and (CONFIG._INSTANT_NPC_LAST_MODEL ~= targetModel
+				or CONFIG._INSTANT_NPC_LAST_SLOT ~= slotKey) then
+				CONFIG._INSTANT_NPC_LAST_MODEL = targetModel
+				CONFIG._INSTANT_NPC_LAST_SLOT = slotKey
+				local standOff = targetPart.Position - (targetPart.CFrame.LookVector * 7) + Vector3.new(0, 2, 0)
+				teleportOnceToPosition(standOff, true)
+				QUEST_API.npcReady = true
+			end
+		end
 		local bringSuffix = bringNpcActive and (" • Bringing (" .. tostring(pulled) .. ")") or ""
 		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (Alive)" .. bringSuffix
 	else
+		CONFIG._INSTANT_NPC_LAST_MODEL = nil
+		CONFIG._INSTANT_NPC_LAST_SLOT = nil
 		npcTargetStatus.Text = "Target: " .. spot.Name .. " (Waiting for respawn...)"
 		if multiNpcState.enabled then
 			multiNpcState.noTargetAt = multiNpcState.noTargetAt or os.clock()
