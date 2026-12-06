@@ -1967,6 +1967,11 @@ local function restoreOriginalCharacter()
 end
 
 local function getSelectedNpcSpot()
+	local multi = CONFIG._RYU_MULTI_NPC_STATE
+	if multi and multi.enabled then
+		local idx = multi.indices[multi.slot]
+		if idx and CONFIG.NPC_FARM_SPOTS[idx] then return CONFIG.NPC_FARM_SPOTS[idx] end
+	end
 	return CONFIG.NPC_FARM_SPOTS[selectedNpcIndex] or CONFIG.NPC_FARM_SPOTS[1]
 end
 
@@ -5849,9 +5854,7 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 	selectedNpcIndex,
 	function(idx, spot)
 		selectedNpcIndex = idx
-		CONFIG._RYU_MULTI_NPC_STATE.indices[1] = idx
-		CONFIG._RYU_MULTI_NPC_STATE.slot = 1
-		CONFIG._RYU_MULTI_NPC_STATE.noTargetAt = nil
+			CONFIG._RYU_MULTI_NPC_STATE.noTargetAt = nil
 		cachedTargetModel = nil
 		cachedTargetPart = nil
 		lastNpcScanTime = 0
@@ -5939,13 +5942,10 @@ makeToggleRow(
 		selectedNpcIndex = CONFIG._RYU_MULTI_NPC_STATE.indices[1] or 1
 		cachedTargetModel, cachedTargetPart = nil, nil
 		lastNpcScanTime = 0
-		if npcFarmEnabled then
+		if CONFIG._RYU_MULTI_NPC_STATE.enabled then
 			local spot = getSelectedNpcSpot()
-			if CONFIG._RYU_MULTI_NPC_STATE.enabled then
-				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
-				QUEST_API.npcReady = true
-			elseif CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
-				QUEST_API.npcReady = false
+			QUEST_API.npcReady = false
+			if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 				QUEST_API.flyToNpc(false)
 			else
 				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
@@ -5970,9 +5970,14 @@ local function setMultiNpcSelection(slot, idx, spot)
 	CONFIG._RYU_MULTI_NPC_STATE.noTargetAt = nil
 	cachedTargetModel, cachedTargetPart = nil, nil
 	lastNpcScanTime = 0
-	if npcFarmEnabled and CONFIG._RYU_MULTI_NPC_STATE.enabled and CONFIG._RYU_MULTI_NPC_STATE.slot == slot then
-		teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
-		QUEST_API.npcReady = true
+	if CONFIG._RYU_MULTI_NPC_STATE.enabled and CONFIG._RYU_MULTI_NPC_STATE.slot == slot then
+		QUEST_API.npcReady = false
+		if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
+			QUEST_API.flyToNpc(false)
+		else
+			teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+			QUEST_API.npcReady = true
+		end
 	end
 	pushLog("Multi NPC Slot " .. tostring(slot) .. " -> " .. spot.Name)
 end
@@ -6127,6 +6132,10 @@ makeToggleRow(farmPage, 6, "🕊", "Fly To NPC Spot",
 
 QUEST_API.setNpcFarm = function(on)
 	npcFarmEnabled = on == true
+	if npcFarmEnabled and CONFIG._RYU_MULTI_NPC_STATE.enabled then
+		CONFIG._RYU_MULTI_NPC_STATE.enabled = false
+		CONFIG._RYU_MULTI_NPC_STATE.slot = 1
+	end
 	if npcFarmEnabled and DT.enabled and DT.setEnabled then
 		DT.setEnabled(false, true)
 	end
@@ -14903,7 +14912,8 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 
-	if not npcFarmEnabled then return end
+	local multiFarm = CONFIG._RYU_MULTI_NPC_STATE
+	if not (npcFarmEnabled or multiFarm.enabled) then return end
 	if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and not QUEST_API.npcReady then return end -- still flying / waiting after a death
 
 	local char = player.Character
@@ -14955,9 +14965,8 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 			if state.indices[nextSlot] then break end
 		end
 		local nextIdx = state.indices[nextSlot]
-		if nextIdx and nextIdx ~= selectedNpcIndex then
+		if nextIdx and nextIdx ~= state.indices[state.slot] then
 			state.slot = nextSlot
-			selectedNpcIndex = nextIdx
 			local nextSpot = getSelectedNpcSpot()
 			cachedTargetModel, cachedTargetPart = nil, nil
 			lastNpcScanTime = 0
@@ -14965,10 +14974,15 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 			CONFIG._NPC_INSTANT_TRACKED_HUM = nil
 			CONFIG._NPC_INSTANT_DEATH_PENDING = nil
 			npcTargetStatus.Text = "Moving to: " .. nextSpot.Name
-			task.defer(function()
-				if npcFarmEnabled and state.enabled and selectedNpcIndex == nextIdx then
-					teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
-					QUEST_API.npcReady = true
+			QUEST_API.npcReady = false
+			task.delay(0.8, function()
+				if state.enabled and state.slot == nextSlot then
+					if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
+						QUEST_API.flyToNpc(false)
+					else
+						teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+						QUEST_API.npcReady = true
+					end
 				end
 			end)
 		else
@@ -14983,7 +14997,7 @@ task.spawn(function()
 	local lastFire = 0
 	local effectiveDelay = math.max(0.24, CONFIG.SKILL_DELAY)
 	while gui.Parent and isCurrent() do
-		if npcFarmEnabled and (not CONFIG.FLY_TO_NPC or QUEST_API.npcReady) and spherePunchActive and (os.clock() - lastFire) >= effectiveDelay then
+		if (npcFarmEnabled or CONFIG._RYU_MULTI_NPC_STATE.enabled) and (not CONFIG.FLY_TO_NPC or QUEST_API.npcReady) and spherePunchActive and (os.clock() - lastFire) >= effectiveDelay then
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -14993,7 +15007,6 @@ task.spawn(function()
 				local targetHum = targetModel and targetModel:FindFirstChildOfClass("Humanoid")
 				if targetModel and targetPart and targetHum and targetHum.Health > 0 then
 					lastFire = os.clock()
-					if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, targetModel.Name) end
 					fireSpherePunch(targetPart.Position)
 				end
 			end
