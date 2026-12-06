@@ -12382,7 +12382,7 @@ end
 
 --// AFK MODE AUTOMATION BRIDGE (Stage 3: configurable goals + shard item loop)
 -- Reuses existing farm controllers and the existing shop pack remote.
-do
+(function()
 	local runtime = { active = false, previous = nil, lastMode = nil, lastPackAt = 0, itemSeen = nil, lastBalanced = 0, balancedPick = "QUESTS", npcTier = nil, lastProgressAdvance = 0, lastProgressQuest = nil, lastSafetyAt = 0, unsafeTier = nil, safetyPaused = false, userNpcIndex = nil }
 	local function applyQuest(on) setFarmToggle("AUTO_SATH_QUEST", on) end
 	local function setNpc(on) if QUEST_API.setNpcFarm then pcall(QUEST_API.setNpcFarm, on) end end
@@ -12644,7 +12644,7 @@ do
 			task.wait(1)
 		end
 	end)
-end
+end)()
 
 if pendingResume then
 	local info = pendingResume
