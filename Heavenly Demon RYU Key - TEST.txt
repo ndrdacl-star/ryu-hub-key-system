@@ -5623,6 +5623,8 @@ makeActionRow(
 	end
 )
 
+end --// AFK MODE SHELL scope
+
 --// STEADY CAMERA (Main page)
 do
 	QUEST_API.train = { ms = false, jf = false }
