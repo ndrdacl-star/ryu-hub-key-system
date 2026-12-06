@@ -105,7 +105,7 @@ local CONFIG = {
 	AUTO_RESUME_ENABLED   = true,             -- on rejoin: re-enable farms + teleport back
 
 	-- Decal ID: 12657083040
-	BACKGROUND_IMAGE      = "rbxassetid://80696104636063",
+	BACKGROUND_IMAGE      = "rbxassetid://99171441522247",
 	MINIMIZED_LOGO_IMAGE  = "rbxthumb://type=Asset&id=140365223312854&w=150&h=150",
 	MINIMIZED_BUBBLE_SIZE = 50,
 	BG_TRANSPARENCY       = 0,    -- 0 = solid window, 1 = fully see-through (slider in Settings)
