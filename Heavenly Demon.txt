@@ -2195,13 +2195,20 @@ do
 
 	local function setForward(on, driveCameraForward)
 		on = on == true
-		setKey(Enum.KeyCode.W, on and UserInputService.KeyboardEnabled)
-		if useStick then setStick(on) end
+		-- Routed travel is driven only by flyTo's world-space Humanoid:Move
+		-- callback. Do not leave W or a synthetic mobile thumbstick held at the
+		-- same time: those inputs are camera-relative and can cancel/override the
+		-- route heading, especially when the camera is not Scriptable on mobile.
+		if driveCameraForward == false then
+			setKey(Enum.KeyCode.W, false)
+			setStick(false)
+		else
+			setKey(Enum.KeyCode.W, on and UserInputService.KeyboardEnabled)
+			if useStick then setStick(on) end
+		end
 		if on == forward then return end
 		forward = on
 		if on then
-			-- Speed measurement uses camera-forward input. During routed flight,
-			-- flyTo owns the movement callback and supplies a world-space direction.
 			if driveCameraForward ~= false then
 				RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Input.Value + 1, function()
 					if not useStick then player:Move(Vector3.new(0, 0, -1), true) end
