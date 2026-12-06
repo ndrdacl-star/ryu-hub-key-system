@@ -2193,17 +2193,20 @@ do
 		end
 	end
 
-	local function setForward(on)
+	local function setForward(on, driveCameraForward)
 		on = on == true
 		setKey(Enum.KeyCode.W, on and UserInputService.KeyboardEnabled)
 		if useStick then setStick(on) end
 		if on == forward then return end
 		forward = on
 		if on then
-			-- runs right after the game's own controls, so it is not overwritten
-			RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Input.Value + 1, function()
-				if not useStick then player:Move(Vector3.new(0, 0, -1), true) end
-			end)
+			-- Speed measurement uses camera-forward input. During routed flight,
+			-- flyTo owns the movement callback and supplies a world-space direction.
+			if driveCameraForward ~= false then
+				RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Input.Value + 1, function()
+					if not useStick then player:Move(Vector3.new(0, 0, -1), true) end
+				end)
+			end
 		else
 			RunService:UnbindFromRenderStep(FORWARD_BIND)
 			player:Move(Vector3.zero, true)
@@ -2587,6 +2590,10 @@ do
 	-- trip flown) the remaining route points are dropped, the camera locks straight onto the area and the flight
 	-- ends tweenDist studs away (15-30) so a tween can finish the job. Returns true, "lock" in that case.
 	local function flyTo(hrp, goal, radius, alive, passThrough, lock)
+		-- Keep the game's flight input active while the route controller steers.
+		-- The route callback below supplies the world-space heading, so do not
+		-- also bind the camera-forward movement callback here.
+		setForward(true, false)
 		local look = camDir or workspace.CurrentCamera.CFrame.LookVector
 		local yaw = math.atan2(-look.X, -look.Z)
 		local pitch = math.asin(math.clamp(look.Y, -0.98, 0.98))
