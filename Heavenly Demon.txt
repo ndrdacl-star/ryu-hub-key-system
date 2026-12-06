@@ -4377,6 +4377,7 @@ local pageBody = makeInstance("Frame", {
 
 local NAV_ITEMS = {
 	{ Key = "Main",           Label = "Main",           Sub = "Hub status, key access and player information" },
+	{ Key = "Player Stats",   Label = "Player Stats",   Sub = "View replicated stats for players in this server" },
 	{ Key = "Dashboard",      Label = "Dashboard",      Sub = "Quick actions, respawn and hub controls" },
 	{ Key = "Training Spots", Label = "Training Spots", Sub = "Choose your FS, BT, MS, JF and PP locations" },
 	{ Key = "Stat Farming",   Label = "Stat Farming",   Sub = "Train stats, movement, jump and view gain estimators" },
@@ -4457,6 +4458,110 @@ end
 
 -- Internal AFK settings page retained for compatibility, but not shown in the sidebar.
 pages["AFK Farm"] = makeScrollList(pageBody, false)
+
+--// PLAYER STATS VIEWER
+do
+	local page = pages["Player Stats"]
+	local selectedPlayer = nil
+	local playerButtons = {}
+	local statLabels = {}
+	local header = makeInstance("Frame", { LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 74), BackgroundColor3 = C.card, BackgroundTransparency = 0.12, BorderSizePixel = 0 }, page)
+	round(header, 14); border(header, C.accentSoft, 1, 0.25)
+	makeInstance("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -110, 0, 20), BackgroundTransparency = 1, Text = "SERVER PLAYER INSPECTOR", TextColor3 = C.accent, TextSize = 12, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left }, header)
+	local selectedLabel = makeInstance("TextLabel", { Position = UDim2.fromOffset(12, 34), Size = UDim2.new(1, -24, 0, 24), BackgroundTransparency = 1, Text = "Select a player below", TextColor3 = C.text, TextSize = 11, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, header)
+	local refreshButton = makeInstance("TextButton", { Position = UDim2.new(1, -88, 0, 8), Size = UDim2.fromOffset(76, 26), BackgroundColor3 = C.btnIdle, Text = "REFRESH", TextColor3 = C.text, TextSize = 9, Font = Enum.Font.GothamBold, AutoButtonColor = true }, header)
+	round(refreshButton, 8)
+	local playerCard = makeInstance("Frame", { LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 154), BackgroundColor3 = C.card, BackgroundTransparency = 0.12, BorderSizePixel = 0 }, page)
+	round(playerCard, 14); border(playerCard, C.stroke, 1, 0.4)
+	makeInstance("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 18), BackgroundTransparency = 1, Text = "PLAYERS IN THIS SERVER", TextColor3 = C.accent, TextSize = 10, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left }, playerCard)
+	local playerList = makeInstance("ScrollingFrame", { Position = UDim2.fromOffset(8, 31), Size = UDim2.new(1, -16, 1, -39), BackgroundTransparency = 1, BorderSizePixel = 0, Active = true, ScrollingEnabled = true, ScrollBarThickness = 3, ScrollBarImageColor3 = C.accent, CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y }, playerCard)
+	makeInstance("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, playerList)
+	local statsCard = makeInstance("Frame", { LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 210), BackgroundColor3 = C.card, BackgroundTransparency = 0.12, BorderSizePixel = 0 }, page)
+	round(statsCard, 14); border(statsCard, C.stroke, 1, 0.4)
+	makeInstance("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 18), BackgroundTransparency = 1, Text = "LIVE PLAYER STATS", TextColor3 = C.accent, TextSize = 10, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left }, statsCard)
+	makeInstance("TextLabel", { Position = UDim2.fromOffset(12, 28), Size = UDim2.new(1, -24, 0, 24), BackgroundTransparency = 1, Text = "Only values replicated to your client can be read.", TextColor3 = C.sub, TextSize = 9, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left }, statsCard)
+	for i, key in ipairs({ "FS", "BT", "PSY", "MS", "JF" }) do
+		local row = makeInstance("Frame", { Position = UDim2.fromOffset(10, 55 + (i - 1) * 29), Size = UDim2.new(1, -20, 0, 25), BackgroundColor3 = C.cardAlt, BackgroundTransparency = 0.15, BorderSizePixel = 0 }, statsCard)
+		round(row, 7)
+		makeInstance("TextLabel", { Position = UDim2.fromOffset(9, 0), Size = UDim2.new(0.5, -9, 1, 0), BackgroundTransparency = 1, Text = key, TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left }, row)
+		statLabels[key] = makeInstance("TextLabel", { Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.new(0.5, -9, 1, 0), BackgroundTransparency = 1, Text = "--", TextColor3 = C.accent, TextSize = 10, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right }, row)
+	end
+	local statAliases = {
+		FS = { "fiststrength", "fist", "strength", "fs" }, BT = { "bodytoughness", "toughness", "body", "bt" },
+		PSY = { "psychicpower", "psychic", "psy", "pp" }, MS = { "movementspeed", "movespeed", "speed", "ms" }, JF = { "jumpforce", "jump", "jf" },
+	}
+	local function readReplicatedStat(target, key)
+		local aliases = statAliases[key]
+		local containers = { target:FindFirstChild("leaderstats"), target:FindFirstChild("Stats"), target:FindFirstChild("Data"), target:FindFirstChild("PlayerStats"), target:FindFirstChild("Values") }
+		for _, container in ipairs(containers) do
+			if container then
+				for _, exactPass in ipairs({ true, false }) do
+					for _, obj in ipairs(container:GetDescendants()) do
+						local name, matches = string.lower(obj.Name), false
+						for _, alias in ipairs(aliases) do
+							if (exactPass and name == alias) or (not exactPass and string.find(name, alias, 1, true)) then matches = true break end
+						end
+						if matches then local value = parseStatValueObject(obj); if value ~= nil then return value end end
+					end
+				end
+			end
+		end
+		for attrName, attrValue in pairs(target:GetAttributes()) do
+			local name = string.lower(attrName)
+			for _, alias in ipairs(aliases) do
+				if name == alias or string.find(name, alias, 1, true) then
+					if type(attrValue) == "number" then return attrValue end
+					if type(attrValue) == "string" then local value = parseShortNumber(attrValue) or extractNumberFromText(attrValue); if value ~= nil then return value end end
+				end
+			end
+		end
+		local hum = target.Character and target.Character:FindFirstChildOfClass("Humanoid")
+		if hum and key == "MS" then return hum.WalkSpeed end
+		if hum and key == "JF" then return hum.UseJumpPower and hum.JumpPower or hum.JumpHeight end
+		return nil
+	end
+	local function updateSelectedStats()
+		if not selectedPlayer or selectedPlayer.Parent ~= Players then
+			selectedLabel.Text = "Select a player below"
+			for _, label in pairs(statLabels) do label.Text = "--" end
+			return
+		end
+		selectedLabel.Text = selectedPlayer.DisplayName .. "  (@" .. selectedPlayer.Name .. ")"
+		for key, label in pairs(statLabels) do
+			local value = readReplicatedStat(selectedPlayer, key)
+			label.Text = value ~= nil and formatShortNumber(value) or "Not replicated"
+		end
+	end
+	local function selectPlayer(target)
+		selectedPlayer = target
+		updateSelectedStats()
+		for user, button in pairs(playerButtons) do button.BackgroundColor3 = user == target and C.navActive or C.btnIdle end
+	end
+	local function rebuildPlayerList()
+		for _, child in ipairs(playerList:GetChildren()) do if child:IsA("TextButton") then child:Destroy() end end
+		playerButtons = {}
+		local roster = Players:GetPlayers()
+		table.sort(roster, function(a, b) return string.lower(a.DisplayName) < string.lower(b.DisplayName) end)
+		for index, target in ipairs(roster) do
+			local button = makeInstance("TextButton", { LayoutOrder = index, Size = UDim2.new(1, -4, 0, 27), BackgroundColor3 = target == selectedPlayer and C.navActive or C.btnIdle, Text = target.DisplayName .. "  (@" .. target.Name .. ")", TextColor3 = C.text, TextSize = 9, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = true }, playerList)
+			round(button, 7); playerButtons[target] = button
+			button.MouseButton1Click:Connect(function() selectPlayer(target) end)
+		end
+		if selectedPlayer and selectedPlayer.Parent == Players then selectPlayer(selectedPlayer)
+		elseif roster[1] then selectPlayer(roster[1])
+		else selectedPlayer = nil; updateSelectedStats() end
+	end
+	refreshButton.MouseButton1Click:Connect(rebuildPlayerList)
+	Players.PlayerAdded:Connect(rebuildPlayerList)
+	Players.PlayerRemoving:Connect(function(target) if selectedPlayer == target then selectedPlayer = nil end; rebuildPlayerList() end)
+	rebuildPlayerList()
+	task.spawn(function()
+		while gui and gui.Parent and isCurrent() do
+			if page.Visible then updateSelectedStats() end
+			task.wait(1)
+		end
+	end)
+end
 
 --// MAIN OVERVIEW + LIVE ACTIVITY WINDOW
 local function buildMainOverview()
