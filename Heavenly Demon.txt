@@ -250,6 +250,7 @@ local CONFIG = {
 	AUTO_HOP_ENABLED      = false,
 	AUTO_HOP_RADIUS       = 120,
 	AUTO_HOP_IGNORE_FRIENDS = true,
+	ANTI_MOD_HOP_ENABLED  = false,
 
 	-- Extra settings
 	ANTI_AFK_ENABLED      = false,
@@ -14329,6 +14330,34 @@ do
 		end
 	end)
 
+
+	-- Exact Roblox account IDs supplied for staff detection; no group-member false positives.
+	do
+		local staffUserIds = {
+			[10289005] = true,
+			[107288341] = true,
+			[696224584] = true,
+		}
+		local checkedStaff = {}
+		local function checkStaffAccount(other)
+			if not CONFIG.ANTI_MOD_HOP_ENABLED or not other or other == player then return end
+			if checkedStaff[other.UserId] then return end
+			checkedStaff[other.UserId] = true
+			if staffUserIds[other.UserId] and not hopping then
+				pushLog("Anti-Mod: staff account detected: " .. other.Name .. " (" .. tostring(other.UserId) .. ")")
+				doHop("staff account detected: " .. other.Name)
+			end
+		end
+		for _, other in ipairs(Players:GetPlayers()) do
+			checkStaffAccount(other)
+		end
+		Players.PlayerAdded:Connect(function(other)
+			task.defer(function()
+				checkStaffAccount(other)
+			end)
+		end)
+	end
+
 	task.spawn(function()
 		while gui.Parent and isCurrent() do
 			task.wait(0.5)
@@ -14361,6 +14390,16 @@ do
 		function(val)
 			CONFIG.AUTO_HOP_COUNT_ENABLED = val
 			pushLog("Auto Server Hop (player count): " .. (val and "ON" or "OFF"))
+		end
+	)
+
+
+	makeToggleRow(settingsPage, 23, "🛡️", "Anti-Mod / Anti-Admin",
+		"Automatically hops if one of the configured staff accounts joins this server.",
+		CONFIG.ANTI_MOD_HOP_ENABLED,
+		function(val)
+			CONFIG.ANTI_MOD_HOP_ENABLED = val
+			pushLog("Anti-Mod / Anti-Admin: " .. (val and "ON" or "OFF"))
 		end
 	)
 
