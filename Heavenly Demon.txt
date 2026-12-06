@@ -4759,8 +4759,9 @@ do
 		BackgroundColor3 = Color3.fromRGB(176, 43, 58), BorderSizePixel = 0, ZIndex = 9011,
 	}, afkPanel)
 
-	-- Live avatar preview: clone the current character into a ViewportFrame,
-	-- then mirror the live character's part transforms so movement/animations stay visible.
+	-- Live avatar preview: keep a real rig in the ViewportFrame and mirror its animated
+	-- Motor6D transforms. Anchoring every body part and copying world CFrames breaks joints
+	-- and makes limbs/head drift apart, so only the clone's root is anchored.
 	local characterCard = makeInstance("Frame", {
 		Name = "AFKCharacterCard", Position = UDim2.fromOffset(14, 49),
 		Size = UDim2.fromOffset(130, 190), BackgroundColor3 = Color3.fromRGB(22, 19, 23),
@@ -4792,12 +4793,13 @@ do
 		Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9012,
 	}, characterCard)
-	local previewSource, previewClone, previewPairs
+	local previewSource, previewClone, previewMotorPairs, previewPartPairs
 	local function rebuildAfkCharacterPreview()
 		if previewClone then previewClone:Destroy() previewClone = nil end
-		previewPairs = {}
+		previewMotorPairs, previewPartPairs = {}, {}
 		local character = player.Character
 		if not character then
+			previewSource = nil
 			characterStateLabel.Text = "WAITING FOR CHARACTER"
 			return
 		end
@@ -4806,20 +4808,19 @@ do
 		local ok, clone = pcall(function() return character:Clone() end)
 		character.Archivable = wasArchivable
 		if not ok or not clone then
+			previewSource = nil
 			characterStateLabel.Text = "PREVIEW UNAVAILABLE"
 			return
 		end
-		previewSource = character
-		previewClone = clone
-		-- Pair corresponding instances by their parent/child hierarchy, not by
-		-- GetDescendants() list order (which can differ for accessories/body parts).
+		previewSource, previewClone = character, clone
+		-- Match corresponding objects by their hierarchy, not by descendant array order.
 		local function pairCharacterTree(sourceNode, cloneNode)
 			if sourceNode:IsA("BasePart") and cloneNode:IsA("BasePart") then
-				table.insert(previewPairs, { source = sourceNode, target = cloneNode })
+				table.insert(previewPartPairs, { source = sourceNode, target = cloneNode })
+			elseif sourceNode:IsA("Motor6D") and cloneNode:IsA("Motor6D") then
+				table.insert(previewMotorPairs, { source = sourceNode, target = cloneNode })
 			end
-			local sourceChildren = sourceNode:GetChildren()
-			local cloneChildren = cloneNode:GetChildren()
-			local used = {}
+			local sourceChildren, cloneChildren, used = sourceNode:GetChildren(), cloneNode:GetChildren(), {}
 			for _, sourceChild in ipairs(sourceChildren) do
 				for index, cloneChild in ipairs(cloneChildren) do
 					if not used[index] and cloneChild.Name == sourceChild.Name
@@ -4836,50 +4837,69 @@ do
 			if object:IsA("Script") or object:IsA("LocalScript") then
 				object:Destroy()
 			elseif object:IsA("BasePart") then
-				object.Anchored = true
+				object.Anchored = object.Name == "HumanoidRootPart"
 				object.CanCollide = false
+				object.CanTouch = false
+				object.CanQuery = false
+				object.Massless = true
 				object.CastShadow = false
 			elseif object:IsA("Humanoid") then
 				object.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+				object.PlatformStand = true
 			end
+		end
+		local sourceRoot = character:FindFirstChild("HumanoidRootPart")
+		local cloneRoot = clone:FindFirstChild("HumanoidRootPart")
+		if cloneRoot and cloneRoot:IsA("BasePart") then
+			local rotation = sourceRoot and (sourceRoot.CFrame - sourceRoot.Position) or CFrame.new()
+			cloneRoot.CFrame = CFrame.new(0, 0, 0) * rotation
 		end
 		clone.Parent = characterWorld
 		local boxCFrame, boxSize = clone:GetBoundingBox()
 		local height = math.max(boxSize.Y, 4)
-		local focus = boxCFrame.Position + Vector3.new(0, height * 0.04, 0)
-		local distance = math.max(5, height * 1.25)
+		local focus = boxCFrame.Position + Vector3.new(0, height * 0.03, 0)
+		local distance = math.max(5, height * 1.55)
 		characterCamera.FieldOfView = 35
-		characterCamera.CFrame = CFrame.lookAt(focus + Vector3.new(0, height * 0.08, -distance), focus)
+		characterCamera.CFrame = CFrame.lookAt(focus + Vector3.new(0, height * 0.06, -distance), focus)
 		characterStateLabel.Text = player.DisplayName
 	end
 	player.CharacterAdded:Connect(function()
 		task.wait(0.5)
 		rebuildAfkCharacterPreview()
 	end)
+	player.CharacterRemoving:Connect(function()
+		previewSource = nil
+		if previewClone then previewClone:Destroy() previewClone = nil end
+		characterStateLabel.Text = "WAITING FOR CHARACTER"
+	end)
 	rebuildAfkCharacterPreview()
-	task.spawn(function()
-		while gui.Parent and isCurrent() do
-			if previewSource ~= player.Character then rebuildAfkCharacterPreview() end
-			if previewClone and previewSource and previewSource.Parent then
-				for _, pair in ipairs(previewPairs or {}) do
-					if pair.source.Parent and pair.target.Parent then
-						pair.target.CFrame = pair.source.CFrame
-						pair.target.Transparency = pair.source.Transparency
-					end
-				end
-				local humanoid = previewSource:FindFirstChildOfClass("Humanoid")
-				if humanoid then
-					local stateName = humanoid:GetState().Name
-					if humanoid.MoveDirection.Magnitude > 0.05 then
-						characterStateLabel.Text = "MOVING  •  " .. player.DisplayName
-					elseif humanoid.FloorMaterial == Enum.Material.Air then
-						characterStateLabel.Text = "AIRBORNE  •  " .. player.DisplayName
-					else
-						characterStateLabel.Text = stateName:upper() .. "  •  " .. player.DisplayName
-					end
-				end
+	RunService.RenderStepped:Connect(function()
+		if not (previewClone and previewSource and previewSource == player.Character and previewSource.Parent) then return end
+		-- Copy the live joint pose every rendered frame. This reproduces idle, walk, run,
+		-- jump, emotes and combat animations without moving the real character.
+		for _, pair in ipairs(previewMotorPairs or {}) do
+			if pair.source.Parent and pair.target.Parent then
+				pair.target.C0 = pair.source.C0
+				pair.target.C1 = pair.source.C1
+				pair.target.Transform = pair.source.Transform
 			end
-			task.wait(0.05)
+		end
+		for _, pair in ipairs(previewPartPairs or {}) do
+			if pair.source.Parent and pair.target.Parent then
+				pair.target.Transparency = pair.source.Transparency
+				pair.target.LocalTransparencyModifier = pair.source.LocalTransparencyModifier
+			end
+		end
+		local humanoid = previewSource:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			local stateName = humanoid:GetState().Name
+			if humanoid.MoveDirection.Magnitude > 0.05 then
+				characterStateLabel.Text = "MOVING  •  " .. player.DisplayName
+			elseif humanoid.FloorMaterial == Enum.Material.Air then
+				characterStateLabel.Text = "AIRBORNE  •  " .. player.DisplayName
+			else
+				characterStateLabel.Text = stateName:upper() .. "  •  " .. player.DisplayName
+			end
 		end
 	end)
 
