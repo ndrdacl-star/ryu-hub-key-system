@@ -9534,7 +9534,7 @@ do
 		shopTravelStatus.Text = "Walking to Shop Keeper..."
 		pushLog("Go to Shop: following a normal path to Shop Keeper")
 		task.spawn(function()
-			local target = shopRoot.Position
+			local target = shopRoot.Position + shopRoot.CFrame.LookVector * 5
 			local path = PathfindingService:CreatePath({
 				AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 4,
 			})
