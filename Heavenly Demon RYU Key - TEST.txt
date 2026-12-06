@@ -12773,10 +12773,14 @@ end
 				local cfg = state.settings
 				local goals = cfg and cfg.goals or {}
 				local customMode = state.customFarming == true
+				local autoProgression = state.autoProgression == true
 				local wantsQuest, wantsNpc, wantsStats, wantsShards = false, false, false, false
 				local priority = cfg and cfg.priority or "Balanced"
 				local mode
-				if not customMode then
+				if not customMode and autoProgression then
+					-- Explicit Auto Progression always starts the real quest-driven progression controller.
+					mode = "AUTO PROGRESSION"
+				elseif not customMode then
 					-- Pass-through mode: keep every existing farm toggle enabled by the player running.
 					local active = {}
 					if CONFIG.AUTO_SATH_QUEST then table.insert(active, "MAIN QUESTS") end
@@ -12809,13 +12813,25 @@ end
 				elseif customMode then
 					mode = wantsQuest and "MAIN QUESTS" or (wantsNpc and "NPC FARMING" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
 				end
-				local modeChanged = runtime.lastMode ~= mode
+				local previousMode = runtime.lastMode
+				local modeChanged = previousMode ~= mode
 				if modeChanged then
 					runtime.lastMode = mode
+					if previousMode == "AUTO PROGRESSION" and mode ~= "AUTO PROGRESSION" then
+						applyQuest(false)
+					end
 					pushLog("AFK goal: " .. mode)
 				end
 				if modeChanged then
-					if not customMode then
+					if not customMode and mode == "AUTO PROGRESSION" then
+						-- Auto Sath Quest evaluates the live quest objective and dispatches NPC/stat/MS/JF farming.
+						setNpc(false); setStats(false)
+						CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
+						applyQuest(true)
+						report("AUTO PROGRESSION  •  STARTING QUEST CONTROLLER")
+					elseif not customMode then
+						-- When Auto Progression is switched off, release its quest controller.
+						if runtime.lastMode == "DEFAULT" then applyQuest(false) end
 						report(mode)
 					elseif mode == "MAIN QUESTS" then
 						setNpc(false); setStats(false); applyQuest(true)
