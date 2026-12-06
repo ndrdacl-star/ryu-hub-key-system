@@ -2225,7 +2225,7 @@ do
 		forward = on
 		if on then
 			if driveCameraForward ~= false then
-				RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Input.Value + 1, function()
+				RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Last.Value - 1, function()
 					if not useStick then player:Move(Vector3.new(0, 0, -1), true) end
 				end)
 			end
@@ -2425,10 +2425,10 @@ do
 		end)
 	end
 
-	local function walkPath(hum, hrp, path, alive)
+	local function walkPath(hum, hrp, path, alive, startIndex)
 		local oldSpeed = hum.WalkSpeed
 		local reached = true
-		local i = 1
+		local i = math.max(1, tonumber(startIndex) or 1)
 		while i <= #path and reached and alive() do
 			local point, nextPoint = path[i], path[i + 1]
 			local isDoor = nextPoint ~= nil and (nextPoint - point).Magnitude > CONFIG.FLY_DOOR_JUMP
@@ -2440,12 +2440,12 @@ do
 				if ahead.Magnitude > 0.1 then target = point + ahead.Unit * 8 end
 			end
 			local started, jumped = os.clock(), false
+			hum.WalkSpeed = CONFIG.FLY_WALK_SPEED
+			hum:MoveTo(target) -- issue once; repeating MoveTo every Heartbeat can reset steering and make the character circle
 			while alive() do
-				hum.WalkSpeed = CONFIG.FLY_WALK_SPEED
 				if isDoor and (hrp.Position - nextPoint).Magnitude < CONFIG.FLY_DOOR_JUMP then
 					break -- we are through
 				end
-				hum:MoveTo(target)
 				local offset = target - hrp.Position
 				if not isDoor and Vector3.new(offset.X, 0, offset.Z).Magnitude <= (i == #path and 3 or 4) and math.abs(offset.Y) < 10 then break end
 				local took = os.clock() - started
@@ -2705,11 +2705,12 @@ do
 			currentFlyMove = moveDir
 			if not moveBindActive then
 				moveBindActive = true
-				RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Input.Value + 1, function()
-					if activeMoveAlive and activeMoveAlive() then
-						player:Move(currentFlyMove or Vector3.zero, false)
-					else
-						player:Move(Vector3.zero, false)
+				local routeHumanoid = hrp.Parent and hrp.Parent:FindFirstChildOfClass("Humanoid")
+				RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Last.Value - 1, function()
+					if activeMoveAlive and activeMoveAlive() and routeHumanoid and routeHumanoid.Parent then
+						routeHumanoid:Move(currentFlyMove, false)
+					elseif routeHumanoid and routeHumanoid.Parent then
+						routeHumanoid:Move(Vector3.zero, false)
 					end
 				end)
 			end
@@ -2915,7 +2916,7 @@ do
 				local flyGoal = door and (approach + HOVER) or (isBT and (approach + Vector3.new(0, 20, 0)) or (finalSpot + HOVER))
 
 				-- door areas: if we already stand on the walk route (inside), skip flying and walk the remaining steps
-				local steps = door and CONFIG.BT_WALK_ROUTE[target.SpotName] or nil
+				local steps = door and (known or CONFIG.BT_WALK_ROUTE[target.SpotName]) or nil
 				local firstStep, skipFly = 1, false
 				if steps then
 					for k = #steps, 1, -1 do
@@ -3005,17 +3006,27 @@ do
 				end
 
 				if door and steps then
-					-- walk the route step by step; walkSmart jumps over obstacles and re-routes when stuck
-					for k = firstStep, #steps do
-						status(string.format("walking %d/%d", k, #steps))
-						local okWalk = walkSmart(hum, hrp, steps[k], alive, 3)
-						if not okWalk and alive() then
-							pushLog(string.format("Walk: step %d blocked, trying again", k))
-							okWalk = walkSmart(hum, hrp, steps[k], alive, 4)
-						end
-						if not okWalk then
-							if alive() then pushLog("Fly: could not walk to " .. target.SpotName) end
+					if known then
+						-- Use the player's recorded door route; MoveTo is issued once per waypoint
+						-- so Roblox's steering is not continually reset while passing the entrance.
+						status("following saved door path")
+						if not walkPath(hum, hrp, steps, alive, firstStep) then
+							if alive() then pushLog("Fly: saved path to " .. target.SpotName .. " was blocked") end
 							return
+						end
+					else
+						-- walk the built-in route; walkSmart jumps over obstacles and re-routes when stuck
+						for k = firstStep, #steps do
+							status(string.format("walking %d/%d", k, #steps))
+							local okWalk = walkSmart(hum, hrp, steps[k], alive, 3)
+							if not okWalk and alive() then
+								pushLog(string.format("Walk: step %d blocked, trying again", k))
+								okWalk = walkSmart(hum, hrp, steps[k], alive, 4)
+							end
+							if not okWalk then
+								if alive() then pushLog("Fly: could not walk to " .. target.SpotName) end
+								return
+							end
 						end
 					end
 				elseif isBT and not door then
