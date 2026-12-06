@@ -25,6 +25,8 @@ const KEY_REGEX = /^RYU-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 const USERID_REGEX = /^[0-9]{1,15}$/;
 const WORKINK_LINK_REGEX = /^https:\/\/work\.ink\/[A-Za-z0-9\/_-]+$/;
 const TOKEN_REGEX = /^[0-9a-fA-F-]{36}$/; // Work.ink tokens are UUID v4
+const LINKVERTISE_LINK = "https://link-target.net/9680800/XG42h5FG6CtP";
+const LINKVERTISE_HASH_REGEX = /^[0-9a-fA-F]{64}$/;
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -76,6 +78,13 @@ async function isAdmin(request, env) {
 }
 // ---------------------------------------------------------------- /issue
 async function handleIssue(request, env) {
+  const data = await readJson(request);
+  if (!data) return fail(400, "Invalid request.");
+  const provider = data.provider === "linkvertise" ? "linkvertise" : "workink";
+  if (provider === "linkvertise") {
+    if (!env.LINKVERTISE_ANTI_BYPASS_TOKEN || !/^[A-Za-z0-9]{64}$/.test(env.LINKVERTISE_ANTI_BYPASS_TOKEN)) return fail(500, "Linkvertise verification is not configured yet.");
+    return json({ success: true, pasteUrl: LINKVERTISE_LINK, provider: "linkvertise" });
+  }
   // Work.ink mode: the player must finish the Work.ink checkpoints; /key then issues the key.
   if (env.WORKINK_LINK) {
     if (!WORKINK_LINK_REGEX.test(env.WORKINK_LINK)) return fail(500, "Key server is not configured yet.");
@@ -174,6 +183,32 @@ if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){documen
   // Show the link id so the owner can copy it into WORKINK_LINK_ID (harmless to show).
   const extra = !env.WORKINK_LINK_ID && linkId ? `<small>Link ID: ${escapeHtml(linkId)}</small>` : "";
   return keyPage(200, "Your RYU HUB key", copyUi(key), extra);
+}
+// ---------------------------------------------------------------- /linkvertise (Linkvertise anti-bypass callback)
+async function handleLinkvertise(request, env) {
+  const bad = (msg) => keyPage(400, "Linkvertise verification failed", `<p>${escapeHtml(msg)}</p>`);
+  if (!env.RYU_KEYS || !env.LINKVERTISE_ANTI_BYPASS_TOKEN) return keyPage(500, "Not configured", "<p>Linkvertise verification is not configured yet.</p>");
+  const hash = (new URL(request.url).searchParams.get("hash") || "").trim();
+  if (!LINKVERTISE_HASH_REGEX.test(hash)) return bad("Missing or invalid completion hash. Return through the official RYU HUB Linkvertise link.");
+  let verification;
+  try {
+    const verifyUrl = new URL("https://publisher.linkvertise.com/api/v1/anti_bypassing");
+    verifyUrl.searchParams.set("token", env.LINKVERTISE_ANTI_BYPASS_TOKEN);
+    verifyUrl.searchParams.set("hash", hash);
+    const response = await fetch(verifyUrl.toString(), { method: "POST" });
+    verification = (await response.text()).trim();
+    if (!response.ok) return keyPage(502, "Verification unavailable", "<p>Could not verify your completion. Please try again.</p>");
+  } catch {
+    return keyPage(502, "Verification unavailable", "<p>Could not reach Linkvertise. Please try again.</p>");
+  }
+  if (verification.replace(/^["']|["']$/g, "").toUpperCase() !== "TRUE") return bad("Linkvertise did not confirm this completion. Please complete the official link and try again.");
+  const key = generateKey();
+  await env.RYU_KEYS.put(`key:${key}`, JSON.stringify({ created: Date.now(), via: "linkvertise" }), { expirationTtl: KEY_TTL_SECONDS });
+  const copyUi = `<p>Copy this key and paste it into RYU HUB.</p><div class="key" id="k">${escapeHtml(key)}</div>
+<button type="button" id="c">Copy key</button><p>Redeem within 24 hours. Access lasts 24 hours after redemption.</p>
+<script>document.getElementById("c").addEventListener("click",function(){var t=document.getElementById("k").textContent;
+if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){document.getElementById("c").textContent="Copied!"},function(){})}});</script>`;
+  return keyPage(200, "Your RYU HUB key", copyUi);
 }
 // ---------------------------------------------------------------- /verify
 
@@ -306,7 +341,7 @@ export default {
         if (request.method !== "POST") return fail(405, "Method not allowed.");
         return pathname === "/issue" ? await handleIssue(request, env) : await handleVerify(request, env);
       }
-      if (pathname === "/key") {
+      if (pathname === "/linkvertise") {\n        if (request.method !== "GET") return fail(405, "Method not allowed.");\n        return await handleLinkvertise(request, env);\n      }\n      if (pathname === "/key") {
         if (request.method !== "GET") return fail(405, "Method not allowed.");
         return await handleKeyPage(request, env);
       }
