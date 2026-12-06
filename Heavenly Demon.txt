@@ -51,7 +51,7 @@ local CONFIG = {
 	FLY_SIDE_SPREAD       = 0.12,           -- how far a bend may swing sideways (fraction of the distance)
 	FLY_MAX_SIDE          = 150,            -- ...but never more than this many studs
 	FLY_AVOID_RADIUS      = 5,              -- clearance kept from walls / rocks (studs)
-	FLY_LOOK_AHEAD        = { 35, 260 },    -- obstacle scan distance (grows with flight speed)
+	FLY_LOOK_AHEAD        = { 50, 100 },    -- obstacle scan distance: keep a 50-100 stud look-ahead
 	FLY_CAM_TURN          = 160,            -- fastest the camera may turn sideways (degrees per second)
 	FLY_CAM_TILT          = 110,             -- fastest the camera may tilt up / down (degrees per second)
 	FLY_WALK_SPEED        = 32,             -- walking speed while recording / following a door path
@@ -2494,11 +2494,13 @@ do
 				if not (idx == 1 and #waypoints > 1) then
 					if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
 					local lastP, lastProgress, jumpedAt = hrp.Position, os.clock(), 0
+					-- Issue one MoveTo per waypoint. Reissuing it every Heartbeat can
+					-- continually reset the humanoid's steering and make it pivot in place.
+					hum:MoveTo(wp.Position)
 					while alive() and not blocked do
 						local d = wp.Position - hrp.Position
 						local flat = Vector3.new(d.X, 0, d.Z)
 						if flat.Magnitude < 3.2 then break end
-						hum:MoveTo(wp.Position)
 						if hum.FloorMaterial ~= Enum.Material.Air and flat.Magnitude > 0.1 then
 							local hit, jumpable = obstacleAhead(hrp, flat.Unit)
 							if hit and jumpable and os.clock() - jumpedAt > 0.8 then
@@ -2518,10 +2520,13 @@ do
 							-- still stuck: step to the side, then plan a fresh route
 							local right = Vector3.new(-flat.Z, 0, flat.X)
 							right = right.Magnitude > 0.1 and right.Unit or Vector3.new(1, 0, 0)
-							hum:MoveTo(hrp.Position + right * sideSign * 9)
+							local detour = hrp.Position + right * sideSign * 9
+							hum:MoveTo(detour)
 							sideSign = -sideSign
 							local t0 = os.clock()
 							while alive() and os.clock() - t0 < 0.7 do RunService.Heartbeat:Wait() end
+							-- Stop this waypoint and compute a fresh PathfindingService route;
+							-- don't keep issuing the old target while turning around the obstacle.
 							blocked = true
 							break
 						end
