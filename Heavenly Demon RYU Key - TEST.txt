@@ -5170,7 +5170,11 @@ do
 			pushLog("AFK Mode disabled; main UI restored")
 		end
 	end
-	afkToggle.MouseButton1Click:Connect(function() setAfkMode(false) end)
+	afkToggle.MouseButton1Click:Connect(function()
+		setAfkMode(false)
+		local switch = pages["Main"] and pages["Main"]:FindFirstChild("AFKModeToggle")
+		if switch then switch.Text = "🌙   AFK BLACK SCREEN: OFF" end
+	end)
 
 	afkState.setEnabled = setAfkMode
 	afkState.refresh = function() end
@@ -5184,8 +5188,10 @@ do
 	-- Keeping this control explicit prevents it disappearing if a shared row callback fails.
 	local afkModeButton = makeInstance("TextButton", {
 		Name = "AFKModeToggle",
-		LayoutOrder = 3,
+		LayoutOrder = 0,
 		Size = UDim2.new(1, 0, 0, 42),
+		Position = UDim2.new(0, 0, 0, 0),
+		ZIndex = 8,
 		BackgroundColor3 = Color3.fromRGB(45, 18, 24),
 		BackgroundTransparency = 0.08,
 		BorderSizePixel = 0,
