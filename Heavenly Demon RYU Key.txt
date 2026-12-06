@@ -1952,14 +1952,8 @@ multiNpcState.getSpot = function(slot)
 end
 multiNpcState.isSelectedName = function(name)
 	local lower = string.lower(tostring(name or ""))
-	if not multiNpcState.enabled then
-		return string.find(lower, string.lower(getSelectedNpcSpot().Name), 1, true) ~= nil
-	end
-	for slot = 1, 3 do
-		local spot = multiNpcState.getSpot(slot)
-		if spot and string.find(lower, string.lower(spot.Name), 1, true) ~= nil then return true end
-	end
-	return false
+	local spot = multiNpcState.enabled and multiNpcState.getSpot(multiNpcState.slot) or getSelectedNpcSpot()
+	return spot ~= nil and string.find(lower, string.lower(spot.Name), 1, true) ~= nil
 end
 
 local function getSelectedStatOption()
