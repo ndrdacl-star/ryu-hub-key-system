@@ -14358,6 +14358,120 @@ do
 		end)
 	end
 
+
+	-- Safe Mode: pause active automation after a sudden long-distance displacement
+	-- that places the local character beside another player. Re-arm for five quiet minutes.
+	do
+		local safeModeActive = false
+		local safeModeUntil = 0
+		local savedToggles = nil
+		local savedAfk = nil
+		local safeModeDuration = 300
+		local activeToggleKeys = {
+			"AUTO_RESPAWN", "AUTO_SATH_QUEST", "AUTO_TRAIN",
+			"AUTO_FARM_MS", "AUTO_FARM_JF", "AUTO_BEST_AREA",
+			"WEIGHT_GRIND", "AUTO_HOP_COUNT_ENABLED", "AUTO_REJOIN",
+			"AUTO_EXECUTE_ENABLED", "AUTO_HOP_ENABLED", "ANTI_MOD_HOP_ENABLED",
+			"ANTI_AFK_ENABLED", "SHOW_FPS_ENABLED", "HIDE_NAME_ENABLED",
+			"BRING_NPC_ENABLED", "SPHERE_PUNCH_ENABLED",
+		}
+
+		local function pauseForSafeMode(reason)
+			if not safeModeActive then
+				safeModeActive = true
+				savedToggles = {}
+				for _, key in ipairs(activeToggleKeys) do
+					savedToggles[key] = CONFIG[key] == true
+					if savedToggles[key] then CONFIG[key] = false end
+				end
+
+				local state = genv.RYU_HUB_AFK_STATE
+				if type(state) == "table" then
+					savedAfk = {
+						enabled = state.enabled == true,
+						modes = type(state.modes) == "table" and table.clone(state.modes) or nil,
+						autoProgression = state.autoProgression == true,
+						customFarming = state.customFarming == true,
+					}
+					if type(state.setEnabled) == "function" then
+						pcall(state.setEnabled, false)
+					else
+						state.enabled = false
+					end
+					if type(state.modes) == "table" then
+						for key in pairs(state.modes) do state.modes[key] = false end
+					end
+					state.autoProgression = false
+					state.customFarming = false
+				end
+				pushLog("SAFE MODE: automation paused — " .. tostring(reason))
+			else
+				pushLog("SAFE MODE: suspicious movement repeated; 5-minute timer restarted")
+			end
+			safeModeUntil = os.clock() + safeModeDuration
+		end
+
+		task.spawn(function()
+			local previousPosition, previousAt
+			while gui.Parent and isCurrent() do
+				task.wait(0.2)
+				local character = player.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				if root then
+					local now = os.clock()
+					local position = root.Position
+					if previousPosition and previousAt and (now - previousAt) <= 0.65 then
+						local distance = (position - previousPosition).Magnitude
+						if distance >= 220 and not hopping then
+							local closest, closestDistance
+							for _, other in ipairs(Players:GetPlayers()) do
+								if other ~= player then
+									local otherRoot = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+									if otherRoot then
+										local d = (otherRoot.Position - position).Magnitude
+										if d <= 100 and (not closestDistance or d < closestDistance) then
+											closest, closestDistance = other, d
+										end
+									end
+								end
+							end
+							if closest then
+								pauseForSafeMode("sudden teleport near " .. closest.Name)
+							end
+						end
+					end
+					previousPosition, previousAt = position, now
+				else
+					previousPosition, previousAt = nil, nil
+				end
+
+				if safeModeActive and os.clock() >= safeModeUntil then
+					safeModeActive = false
+					for key, wasEnabled in pairs(savedToggles or {}) do
+						CONFIG[key] = wasEnabled
+					end
+					local state = genv.RYU_HUB_AFK_STATE
+					if type(state) == "table" and type(savedAfk) == "table" then
+						if type(state.modes) == "table" and type(savedAfk.modes) == "table" then
+							for key in pairs(state.modes) do
+								state.modes[key] = savedAfk.modes[key] == true
+							end
+						end
+						state.autoProgression = savedAfk.autoProgression
+						state.customFarming = savedAfk.customFarming
+						if type(state.setEnabled) == "function" then
+							pcall(state.setEnabled, savedAfk.enabled)
+						else
+							state.enabled = savedAfk.enabled
+						end
+					end
+					pushLog("SAFE MODE: 5 minutes clear — previous toggles restored")
+					savedToggles, savedAfk = nil, nil
+				end
+			end
+		end)
+	end
+
 	task.spawn(function()
 		while gui.Parent and isCurrent() do
 			task.wait(0.5)
