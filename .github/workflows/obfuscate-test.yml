@@ -1,0 +1,62 @@
+name: Obfuscate TEST release
+
+on:
+  push:
+    branches:
+      - test-obfuscated-release
+    paths:
+      - 'Heavenly Demon RYU Key - TEST.txt'
+      - '.github/workflows/obfuscate-test.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: obfuscate-test-release
+  cancel-in-progress: false
+
+jobs:
+  obfuscate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out TEST release branch
+        uses: actions/checkout@v4
+        with:
+          ref: test-obfuscated-release
+          fetch-depth: 1
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Get pinned RealObfuscator source
+        env:
+          OBFUSCATOR_COMMIT: 09a1ba6c35a0bda653bd861ee6be626e0bb5a3a3
+        run: |
+          git clone https://github.com/linkoro57/RealObfuscator.git "$RUNNER_TEMP/RealObfuscator"
+          git -C "$RUNNER_TEMP/RealObfuscator" checkout "$OBFUSCATOR_COMMIT"
+
+      - name: Build and test obfuscator
+        run: |
+          cargo test --locked --manifest-path "$RUNNER_TEMP/RealObfuscator/Cargo.toml"
+          cargo build --release --locked --manifest-path "$RUNNER_TEMP/RealObfuscator/Cargo.toml"
+
+      - name: Obfuscate TEST source (light profile)
+        run: |
+          INPUT="$GITHUB_WORKSPACE/Heavenly Demon RYU Key - TEST.txt"
+          OUTPUT="$GITHUB_WORKSPACE/Heavenly Demon RYU Key - TEST OBFUSCATED.txt"
+          "$RUNNER_TEMP/RealObfuscator/target/release/realobfuscator" --mode light --stats --output "$OUTPUT" "$INPUT"
+          test -s "$OUTPUT"
+          grep -q "RealObfuscator" "$OUTPUT"
+          echo "Obfuscated output bytes: $(wc -c < "$OUTPUT")"
+
+      - name: Commit obfuscated release copy
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "Heavenly Demon RYU Key - TEST OBFUSCATED.txt"
+          if git diff --cached --quiet; then
+            echo "No obfuscated output changes to commit."
+            exit 0
+          fi
+          git commit -m "Build obfuscated TEST release"
+          git push origin HEAD:test-obfuscated-release
