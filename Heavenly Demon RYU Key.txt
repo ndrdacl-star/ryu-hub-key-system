@@ -5205,7 +5205,7 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 
 local _, setMultiNpc = makeToggleRow(
 	farmPage, 3, "⇄", "Multi NPC Farm (Max 3)",
-	"Cycles through up to three selected NPC areas using the existing flight movement.",
+	"Tweens between up to three selected NPC areas, farming each before moving on.",
 	false,
 	function(on)
 		multiNpcState.enabled = on == true
@@ -5378,6 +5378,7 @@ end)
 QUEST_API.selectNpc = function(name)
 	-- Quest objectives take priority over the optional multi-stop rotation.
 	multiNpcState.enabled = false
+	if setMultiNpc then pcall(setMultiNpc, false, true) end
 	multiNpcState.slot = 1
 	multiNpcState.noTargetAt = nil
 	for idx, spot in ipairs(CONFIG.NPC_FARM_SPOTS) do
