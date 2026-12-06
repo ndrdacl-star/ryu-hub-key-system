@@ -9898,7 +9898,7 @@ end)
 end -- fake username controls
 end -- release fake username locals
 
-do -- copy-character and spectate controls
+;(function() -- copy-character and spectate controls
 
 local function getServerPlayerOptions()
 	local list = {}
@@ -10069,7 +10069,7 @@ local _, setSpectateRow = makeToggleRow(
 	end
 )
 setSpectateToggle = setSpectateRow
-end -- scope: frees local slots (Lua limit is 200)
+end)() -- isolated copy-character and spectate controls
 
 local miniRow = makeInstance("Frame", {
 	LayoutOrder = 8,
