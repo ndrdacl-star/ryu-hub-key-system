@@ -2205,7 +2205,7 @@ do
 			end
 			local dir = direction or Vector2.new(0, -1)
 			if dir.Magnitude < 0.05 then dir = Vector2.new(0, -1) end
-			local power = math.clamp(strength or 1, 0.18, 1)
+			local power = math.clamp(strength or 1, 0.04, 1)
 			local target = stickOrigin + dir.Unit * 90 * power
 			if (target - stickPoint).Magnitude > 2 then
 				sendTouch(1, target.X, target.Y)
@@ -2692,7 +2692,7 @@ do
 			local dist = delta.Magnitude
 			local reach = gPass and math.max(gRadius, speed * 0.25) or gRadius
 			local overshot = gPass and startDir:Dot(delta) < 0 and dist < math.max(120, speed * 0.6)
-			if dist <= reach or passedBy <= reach or overshot then
+			if dist <= reach or (gPass and (passedBy <= reach or overshot)) then
 				if not gPass then releaseKeys() end
 				return true, locked and "lock" or nil
 			end
@@ -2742,8 +2742,8 @@ do
 				if flatMove.Magnitude > 0.05 and flatLook.Magnitude > 0.05 and flatRight.Magnitude > 0.05 then
 					local heading = flatMove.Unit
 					-- Ease off the mobile stick on the final approach instead of holding full thrust.
-					local approachRange = math.max(110, speed * 0.8)
-					local throttle = math.clamp(dist / approachRange, 0.06, 1)
+					local approachRange = math.max(240, speed * 1.6)
+					local throttle = math.clamp(dist / approachRange, 0.04, 1)
 					setStick(true, Vector2.new(heading:Dot(flatRight.Unit), -heading:Dot(flatLook.Unit)), throttle)
 				end
 			end
