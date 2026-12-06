@@ -2643,6 +2643,9 @@ do
 		local yaw = math.atan2(-look.X, -look.Z)
 		local pitch = math.asin(math.clamp(look.Y, -0.98, 0.98))
 		local aim = look
+		-- Blend route changes so the camera and touch joystick ease into turns
+		-- instead of snapping whenever obstacle avoidance selects a new heading.
+		local smoothedMoveDir = look.Magnitude > 0.001 and look.Unit or Vector3.new(0, 0, -1)
 		local startDir = goal - hrp.Position
 		local best, bestAt = math.huge, os.clock()
 		local lastPos, speed, pulse, idle = hrp.Position, 50, 0, 0
@@ -2690,7 +2693,11 @@ do
 				steerDir, avoiding, side = steerAround(pos, want, lookAhead, params, side)
 				nextSteerAt = os.clock() + 0.14
 			end
-			local moveDir = steerDir or want
+			local rawMoveDir = steerDir or want
+			local response = avoiding and 3.8 or 5.5
+			local blend = 1 - math.exp(-response * dt)
+			smoothedMoveDir = clampDir(smoothedMoveDir:Lerp(rawMoveDir, blend), rawMoveDir)
+			local moveDir = smoothedMoveDir
 			if locked and not avoiding then
 				-- locked on: the camera points straight at the area, no sideways swinging
 				aim = clampDir(aim:Lerp(moveDir, math.min(1, dt * 14)), aim)
