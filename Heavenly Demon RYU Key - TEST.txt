@@ -4638,7 +4638,7 @@ buildMainOverview()
 
 --// AFK MODE SHELL (Stage 1: overlay, monitor window and return toggle)
 do
-	genv.RYU_HUB_AFK_STATE = {
+	genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
 		enabled = false,
 		modes = { NPC = false, STATS = false, QUESTS = false },
 		autoProgression = false,
@@ -5358,22 +5358,34 @@ local RETURN_DESC = "Teleports back to where you were before dying and re-equips
 local AUTOEXEC_DESC = "Queues a restart for the next server hop. Set AUTO_EXECUTE_URL to a raw script URL or save this exact file as RYU_Hub.lua in the executor workspace; queue_on_teleport support is required."
 
 --// 2. MAIN PAGE
+-- Initialize shared state before dashboard controls; AFK UI is constructed later.
+genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
+    enabled = false,
+    modes = { NPC = false, STATS = false, QUESTS = false },
+    autoProgression = false,
+}
 local mainPage = pages["Dashboard"]
 -- Reputation targeting and Sphere Auto Kill are also available from the normal UI (AFK mode is not required).
-local reputationSideVillain = afkState.reputationTarget == "VILLAIN"
+local reputationSideVillain = genv.RYU_HUB_AFK_STATE.reputationTarget == "VILLAIN"
 makeToggleRow(mainPage, 5, "⚖", "Target Villain Reputation",
 	"OFF = HERO target; ON = VILLAIN target. Select the reputation side before enabling Sphere Auto Kill.",
 	reputationSideVillain, function(value)
 		reputationSideVillain = value == true
-		if afkState.setReputationTarget then
-			afkState.setReputationTarget(reputationSideVillain and "VILLAIN" or "HERO")
-		end
+		if genv.RYU_HUB_AFK_STATE.setReputationTarget then
+            genv.RYU_HUB_AFK_STATE.setReputationTarget(reputationSideVillain and "VILLAIN" or "HERO")
+        else
+            genv.RYU_HUB_AFK_STATE.reputationTarget = reputationSideVillain and "VILLAIN" or "HERO"
+        end
 		pushLog("Reputation target: " .. (reputationSideVillain and "VILLAIN" or "HERO"))
 	end)
 makeToggleRow(mainPage, 6, "🎯", "Sphere Auto Kill",
 	"Approaches the selected Hero/Villain target and uses Sphere Punch. Works with the normal UI; AFK mode is optional.",
-	afkState.autoKillEnabled == true, function(value)
-		if afkState.setAutoKillEnabled then afkState.setAutoKillEnabled(value) else afkState.autoKillEnabled = value == true end
+	genv.RYU_HUB_AFK_STATE.autoKillEnabled == true, function(value)
+        if genv.RYU_HUB_AFK_STATE.setAutoKillEnabled then
+            genv.RYU_HUB_AFK_STATE.setAutoKillEnabled(value)
+        else
+            genv.RYU_HUB_AFK_STATE.autoKillEnabled = value == true
+        end
 		pushLog("Reputation Sphere Auto Kill: " .. (value and "ON" or "OFF"))
 	end)
 addSyncedToggle(mainPage, 1, "🔄", "Auto Respawn", RESPAWN_DESC, "AUTO_RESPAWN", "Auto Respawn")
