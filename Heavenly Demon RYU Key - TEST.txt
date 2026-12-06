@@ -5198,7 +5198,7 @@ do
 	end
 	afkToggle.MouseButton1Click:Connect(function()
 		setAfkMode(false)
-		local switch = topBar:FindFirstChild("AFKModeToggle")
+		local switch = win:FindFirstChild("AFKModeToggle")
 		if switch then switch.Text = "AFK: OFF" end
 	end)
 
@@ -5210,26 +5210,24 @@ do
 		end
 	end
 
-	-- Dedicated AFK switch: do not depend on the generic toggle-row builder.
-	-- Keeping this control explicit prevents it disappearing if a shared row callback fails.
-	-- Put the AFK control directly in the header layer so page content cannot cover it.
-	-- It sits immediately left of the ACT/minimize controls on touch layouts.
+	-- Dedicated AFK statistics-screen switch.
+	-- Keep it below the header on the window itself so it cannot overlap ACT/minimize/maximize/close.
 	local afkModeButton = makeInstance("TextButton", {
 		Name = "AFKModeToggle",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -140, 0.5, 0),
-		Size = UDim2.fromOffset(62, 24),
-		ZIndex = 15,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 48),
+		Size = UDim2.fromOffset(94, 30),
+		ZIndex = 30,
 		BackgroundColor3 = Color3.fromRGB(45, 18, 24),
-		BackgroundTransparency = 0.04,
+		BackgroundTransparency = 0.02,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
-		Text = "AFK: OFF",
+		Text = "AFK STATS: OFF",
 		TextColor3 = Color3.fromRGB(255, 244, 232),
 		TextSize = 9,
 		Font = Enum.Font.GothamBlack,
 		TextXAlignment = Enum.TextXAlignment.Center,
-	}, topBar)
+	}, win)
 	round(afkModeButton, 10)
 	border(afkModeButton, C.accent, 1.4, 0.05)
 	afkModeButton.MouseButton1Click:Connect(function()
