@@ -4476,11 +4476,11 @@ do
 	makeInstance("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 18), BackgroundTransparency = 1, Text = "PLAYERS IN THIS SERVER", TextColor3 = C.accent, TextSize = 10, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left }, playerCard)
 	local playerList = makeInstance("ScrollingFrame", { Position = UDim2.fromOffset(8, 31), Size = UDim2.new(1, -16, 1, -39), BackgroundTransparency = 1, BorderSizePixel = 0, Active = true, ScrollingEnabled = true, ScrollBarThickness = 3, ScrollBarImageColor3 = C.accent, CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y }, playerCard)
 	makeInstance("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, playerList)
-	local statsCard = makeInstance("Frame", { LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 210), BackgroundColor3 = C.card, BackgroundTransparency = 0.12, BorderSizePixel = 0 }, page)
+	local statsCard = makeInstance("Frame", { LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 238), BackgroundColor3 = C.card, BackgroundTransparency = 0.12, BorderSizePixel = 0 }, page)
 	round(statsCard, 14); border(statsCard, C.stroke, 1, 0.4)
-	makeInstance("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 18), BackgroundTransparency = 1, Text = "LIVE PLAYER STATS", TextColor3 = C.accent, TextSize = 10, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left }, statsCard)
-	makeInstance("TextLabel", { Position = UDim2.fromOffset(12, 28), Size = UDim2.new(1, -24, 0, 24), BackgroundTransparency = 1, Text = "Only values replicated to your client can be read.", TextColor3 = C.sub, TextSize = 9, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left }, statsCard)
-	for i, key in ipairs({ "FS", "BT", "PSY", "MS", "JF" }) do
+	makeInstance("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 18), BackgroundTransparency = 1, Text = "LIVE PLAYER STATS + REPUTATION", TextColor3 = C.accent, TextSize = 10, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left }, statsCard)
+	makeInstance("TextLabel", { Position = UDim2.fromOffset(12, 28), Size = UDim2.new(1, -24, 0, 24), BackgroundTransparency = 1, Text = "Select a player, then open their Info panel in-game to load profile stats.", TextColor3 = C.sub, TextSize = 9, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left }, statsCard)
+	for i, key in ipairs({ "FS", "BT", "PSY", "MS", "JF", "Reputation" }) do
 		local row = makeInstance("Frame", { Position = UDim2.fromOffset(10, 55 + (i - 1) * 29), Size = UDim2.new(1, -20, 0, 25), BackgroundColor3 = C.cardAlt, BackgroundTransparency = 0.15, BorderSizePixel = 0 }, statsCard)
 		round(row, 7)
 		makeInstance("TextLabel", { Position = UDim2.fromOffset(9, 0), Size = UDim2.new(0.5, -9, 1, 0), BackgroundTransparency = 1, Text = key, TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left }, row)
@@ -4488,10 +4488,56 @@ do
 	end
 	local statAliases = {
 		FS = { "fiststrength", "fist", "strength", "fs" }, BT = { "bodytoughness", "toughness", "body", "bt" },
-		PSY = { "psychicpower", "psychic", "psy", "pp" }, MS = { "movementspeed", "movespeed", "speed", "ms" }, JF = { "jumpforce", "jump", "jf" },
+		PSY = { "psychicpower", "psychic", "psy", "pp" }, MS = { "movementspeed", "movespeed", "speed", "ms" },
+		JF = { "jumpforce", "jump", "jf" }, Reputation = { "reputation", "rep" },
 	}
+	local function readInfoPanelStat(target, key)
+		local pg = player:FindFirstChild("PlayerGui")
+		local sg = pg and pg:FindFirstChild("ScreenGui")
+		local menu = sg and sg:FindFirstChild("MenuFrame")
+		local info = menu and menu:FindFirstChild("InfoFrame")
+		if not info then return nil end
+		-- Only trust the native Info panel when it visibly identifies the selected player.
+		local identityFound = false
+		for _, obj in ipairs(info:GetDescendants()) do
+			if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+				local txt = string.lower(obj.Text or "")
+				if txt ~= "" and (string.find(txt, string.lower(target.Name), 1, true)
+					or string.find(txt, string.lower(target.DisplayName), 1, true)) then
+					identityFound = true
+					break
+				end
+			end
+		end
+		if not identityFound then return nil end
+		local guiKeys = { FS = "FS", BT = "BT", PSY = "PP", MS = "MS", JF = "JF" }
+		local guiKey = guiKeys[key]
+		local label = guiKey and info:FindFirstChild(guiKey .. "Txt")
+		local function readLabel(obj)
+			if not obj or not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then return nil end
+			local txt = string.gsub(obj.Text or "", "<[^>]+>", "")
+			local valueText = string.match(txt, ":%s*(.+)$") or txt
+			return parseShortNumber(valueText) or extractNumberFromText(valueText)
+		end
+		if label then
+			local value = readLabel(label)
+			if value ~= nil then return value end
+		end
+		for _, obj in ipairs(info:GetDescendants()) do
+			if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+				local low = string.lower(obj.Name .. " " .. (obj.Text or ""))
+				for _, alias in ipairs(statAliases[key] or {}) do
+					if string.find(low, alias, 1, true) then
+						local value = readLabel(obj)
+						if value ~= nil then return value end
+					end
+				end
+			end
+		end
+		return nil
+	end
 	local function readReplicatedStat(target, key)
-		local aliases = statAliases[key]
+		local aliases = statAliases[key] or {}
 		local containers = { target:FindFirstChild("leaderstats"), target:FindFirstChild("Stats"), target:FindFirstChild("Data"), target:FindFirstChild("PlayerStats"), target:FindFirstChild("Values") }
 		for _, container in ipairs(containers) do
 			if container then
@@ -4529,7 +4575,8 @@ do
 		selectedLabel.Text = selectedPlayer.DisplayName .. "  (@" .. selectedPlayer.Name .. ")"
 		for key, label in pairs(statLabels) do
 			local value = readReplicatedStat(selectedPlayer, key)
-			label.Text = value ~= nil and formatShortNumber(value) or "Not replicated"
+			if value == nil then value = readInfoPanelStat(selectedPlayer, key) end
+			label.Text = value ~= nil and formatShortNumber(value) or "Open this player's Info panel"
 		end
 	end
 	local function selectPlayer(target)
@@ -4561,6 +4608,7 @@ do
 			task.wait(1)
 		end
 	end)
+end
 end
 
 --// MAIN OVERVIEW + LIVE ACTIVITY WINDOW
