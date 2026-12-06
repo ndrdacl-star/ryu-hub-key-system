@@ -5237,11 +5237,12 @@ do
 			}, panel)
 			round(tab, 7); border(tab, C.stroke, 1, 0.35)
 			settingsTabs[pageName] = tab
+			local tabKey = pageName
 			tab.MouseButton1Click:Connect(function()
-				activeSettingsPage = pageName
+				activeSettingsPage = tabKey
 				for key, frame in pairs(settingsPages) do
-					frame.Visible = key == pageName
-					settingsTabs[key].BackgroundColor3 = key == pageName and C.pillOn or Color3.fromRGB(34, 29, 34)
+					frame.Visible = key == tabKey
+					settingsTabs[key].BackgroundColor3 = key == tabKey and C.pillOn or Color3.fromRGB(34, 29, 34)
 				end
 			end)
 		end
