@@ -16316,8 +16316,11 @@ end
 --// AFK MODE AUTOMATION BRIDGE (Stage 3: configurable goals + shard item loop)
 -- Reuses existing farm controllers and the existing shop pack remote.
 (function()
-	local runtime = { active = false, previous = nil, lastMode = nil, lastPackAt = 0, itemSeen = nil, lastBalanced = 0, balancedPick = "QUESTS", npcTier = nil, lastProgressAdvance = 0, lastProgressQuest = nil, lastSafetyAt = 0, unsafeTier = nil, safetyPaused = false, userNpcIndex = nil }
-	local function applyQuest(on) setFarmToggle("AUTO_SATH_QUEST", on) end
+	local runtime = { active = false, previous = nil, lastMode = nil, lastPackAt = 0, itemSeen = nil, lastBalanced = 0, balancedPick = "QUESTS", balancedIndex = 1, npcTier = nil, lastProgressAdvance = 0, lastProgressQuest = nil, lastSafetyAt = 0, unsafeTier = nil, safetyPaused = false, userNpcIndex = nil }
+	local function applyQuest(on)
+		CONFIG.AUTO_SATH_QUEST = on == true
+		setFarmToggle("AUTO_SATH_QUEST", on == true)
+	end
 	local function setNpc(on) if QUEST_API.setNpcFarm then pcall(QUEST_API.setNpcFarm, on) end end
 	local function setStats(on) if QUEST_API.setStatFarm then pcall(QUEST_API.setStatFarm, on) end end
 	local function report(message)
@@ -16434,12 +16437,21 @@ end
 					mode = wantsQuest and "MAIN QUESTS" or (wantsNpc and "NPC FARMING" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
 				elseif customMode and priority == "NPC Progress First" then
 					mode = wantsNpc and "NPC FARMING" or (wantsQuest and "MAIN QUESTS" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
-				elseif customMode and wantsQuest and wantsNpc then
-					if os.clock() - runtime.lastBalanced >= 45 then
-						runtime.balancedPick = runtime.balancedPick == "QUESTS" and "NPC" or "QUESTS"
-						runtime.lastBalanced = os.clock()
+				elseif customMode and priority == "Balanced" then
+					local choices = {}
+					if wantsQuest then table.insert(choices, "MAIN QUESTS") end
+					if wantsNpc then table.insert(choices, "NPC FARMING") end
+					if wantsStats then table.insert(choices, "STATS FARMING") end
+					if #choices > 0 then
+						if os.clock() - runtime.lastBalanced >= 45 then
+							runtime.balancedIndex = (runtime.balancedIndex % #choices) + 1
+							runtime.lastBalanced = os.clock()
+						end
+						if runtime.balancedIndex > #choices then runtime.balancedIndex = 1 end
+						mode = choices[runtime.balancedIndex]
+					else
+						mode = "IDLE — SELECT A GOAL"
 					end
-					mode = runtime.balancedPick == "NPC" and "NPC FARMING" or "MAIN QUESTS"
 				elseif customMode then
 					mode = wantsQuest and "MAIN QUESTS" or (wantsNpc and "NPC FARMING" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
 				end
