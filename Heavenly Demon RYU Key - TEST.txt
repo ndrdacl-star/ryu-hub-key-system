@@ -28,7 +28,7 @@ end
 local QUEST_API = {}
 
 local CONFIG = {
-	TITLE                 = "Demonic Sect",
+	TITLE                 = "Heavenly Demonic Cult",
 	SUBTITLE              = "Hub",
 	AUTO_RESPAWN          = false,
 	RETURN_ON_RESPAWN     = true,
@@ -386,7 +386,7 @@ local function runKeyGate()
 	end
 
 	label("HEAVENLY DEMON CULT", 16, 28, 24, C.accent, Enum.Font.GothamBlack)
-	label("Demonic Sect  •  Key Verification", 46, 16, 11, C.sub, Enum.Font.GothamBold)
+	label("Heavenly Demonic Cult  •  Key Verification", 46, 16, 11, C.sub, Enum.Font.GothamBold)
 
 	local function textBox(y, height, placeholder)
 		local box = make("TextBox", {
@@ -13806,7 +13806,7 @@ clearLogsBtn.MouseButton1Click:Connect(function()
 	refreshLogsUI()
 end)
 
-pushLog("Demonic Sect Hub UI ready")
+pushLog("Heavenly Demonic Cult Hub UI ready")
 end
 
 do
