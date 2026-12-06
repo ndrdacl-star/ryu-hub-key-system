@@ -3407,8 +3407,17 @@ player.CharacterAdded:Connect(function(char)
 			info = { Position = spot.Position + CONFIG.SPOT_OFFSET, ToolName = lastGrindToolName, Label = spot.Name }
 		end
 	end
-	if info and hrp and (CONFIG.RETURN_ON_RESPAWN or statFarmEnabled or QUEST_API.isNpcFarmActive()) then
-		QUEST_API.respawnReturn = true -- going back after a respawn: fire Invisibility on the way
+	-- NPC respawns must always start a fresh farm trip. Do not send the character
+	-- back to the saved death position through the generic return-to-spot fallback.
+	local npcRespawn = QUEST_API.isNpcFarmActive()
+		and CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP
+	if npcRespawn and hrp then
+		QUEST_API.respawnReturn = true
+		QUEST_API.npcReady = false
+		QUEST_API.flyToNpc(true) -- runTrip rescans a new stand-off position for this character
+		QUEST_API.respawnReturn = false
+	elseif info and hrp and (CONFIG.RETURN_ON_RESPAWN or statFarmEnabled) then
+		QUEST_API.respawnReturn = true
 		returnToSpot(info)
 		QUEST_API.respawnReturn = false
 	end
