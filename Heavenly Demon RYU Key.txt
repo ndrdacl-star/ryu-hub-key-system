@@ -10754,7 +10754,7 @@ task.spawn(function()
 end)
 
 --// Module search bar (top of sidebar): filters rows on every page, jumps to a page with matches
-do
+;(function()
 	local searchBox = makeInstance("TextBox", {
 		LayoutOrder = 0,
 		Size = UDim2.new(1, 0, 0, 30),
@@ -10833,7 +10833,7 @@ do
 	end
 
 	searchBox:GetPropertyChangedSignal("Text"):Connect(applySearch)
-end
+end)()
 
 --// Background loops, resume & instance registration
 genv.RYU_HUB_GUI = gui
