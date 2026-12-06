@@ -5269,7 +5269,7 @@ do
 				BackgroundTransparency = 1, Text = title, TextColor3 = C.sub,
 				TextSize = 10, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 9031,
-			}, panel)
+			}, activeSettingsFrame)
 			local box = makeInstance("TextBox", {
 				Position = UDim2.new(0.52, 0, 0, y), Size = UDim2.new(0.48, -14, 0, 26),
 				BackgroundColor3 = Color3.fromRGB(34, 29, 34), Text = initial,
@@ -5312,7 +5312,7 @@ do
 				Position = UDim2.fromOffset(12, y), Size = UDim2.new(0.5, -16, 0, 28),
 				BackgroundColor3 = Color3.fromRGB(35, 27, 31), Text = "",
 				TextColor3 = C.text, TextSize = 9, Font = Enum.Font.GothamBold, ZIndex = 9031,
-			}, panel)
+			}, activeSettingsFrame)
 			round(b, 6); border(b, C.stroke, 1, 0.35)
 			local function refresh() b.Text = label .. (settings.goals[key] and "  • ON" or "  • OFF"); b.BackgroundColor3 = settings.goals[key] and C.pillOn or Color3.fromRGB(35, 27, 31) end
 			refresh()
@@ -5324,7 +5324,7 @@ do
 				Position = UDim2.new(0.5, 4, 0, y), Size = UDim2.new(0.5, -16, 0, 28),
 				BackgroundColor3 = Color3.fromRGB(35, 27, 31), Text = "",
 				TextColor3 = C.text, TextSize = 9, Font = Enum.Font.GothamBold, ZIndex = 9031,
-			}, panel)
+			}, activeSettingsFrame)
 			round(b, 6); border(b, C.stroke, 1, 0.35)
 			local function refresh() b.Text = label .. (settings.goals[key] and "  • ON" or "  • OFF"); b.BackgroundColor3 = settings.goals[key] and C.pillOn or Color3.fromRGB(35, 27, 31) end
 			refresh()
