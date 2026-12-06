@@ -1948,7 +1948,7 @@ end
 
 multiNpcState.getSpot = function(slot)
 	local idx = multiNpcState.indices[slot or multiNpcState.slot]
-	return CONFIG.NPC_FARM_SPOTS[idx] or CONFIG.NPC_FARM_SPOTS[1]
+	return idx and CONFIG.NPC_FARM_SPOTS[idx] or nil
 end
 multiNpcState.isSelectedName = function(name)
 	local lower = string.lower(tostring(name or ""))
@@ -5215,11 +5215,15 @@ local _, setMultiNpc = makeToggleRow(
 		cachedTargetModel, cachedTargetPart = nil, nil
 		lastNpcScanTime = 0
 		if npcFarmEnabled then
-			if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+			local spot = getSelectedNpcSpot()
+			if multiNpcState.enabled then
+				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET)
+				QUEST_API.npcReady = true
+				if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
+			elseif CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
 				QUEST_API.npcReady = false
 				QUEST_API.flyToNpc(false)
 			else
-				local spot = getSelectedNpcSpot()
 				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET)
 				QUEST_API.npcReady = true
 			end
@@ -5243,13 +5247,9 @@ local function setMultiNpcSelection(slot, idx, spot)
 	cachedTargetModel, cachedTargetPart = nil, nil
 	lastNpcScanTime = 0
 	if npcFarmEnabled and multiNpcState.enabled and multiNpcState.slot == slot then
-		if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
-			QUEST_API.npcReady = false
-			QUEST_API.flyToNpc(false)
-		else
-			teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET)
-			QUEST_API.npcReady = true
-		end
+		teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET)
+		QUEST_API.npcReady = true
+		if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 	end
 	pushLog("Multi NPC Slot " .. tostring(slot) .. " -> " .. spot.Name)
 end
@@ -5347,7 +5347,12 @@ QUEST_API.setNpcFarm = function(on)
 		local spot = getSelectedNpcSpot()
 		local pos = spot.Position + CONFIG.SPOT_OFFSET
 		recordGrindState(pos, spot.Name, nil)
-		if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+		if multiNpcState.enabled then
+			teleportOnceToPosition(pos)
+			QUEST_API.npcReady = true
+			if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
+			npcTargetStatus.Text = "Target: " .. spot.Name .. " (Scanning)"
+		elseif CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
 			QUEST_API.npcReady = false
 			npcTargetStatus.Text = "Target: " .. spot.Name .. " (Flying...)"
 			QUEST_API.flyToNpc(false)
@@ -10496,19 +10501,13 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 					cachedTargetModel, cachedTargetPart = nil, nil
 					lastNpcScanTime = 0
 					npcTargetStatus.Text = "Moving to: " .. nextSpot.Name
-					if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
-						QUEST_API.npcReady = false
-						task.defer(function()
-							if npcFarmEnabled and multiNpcState.enabled then QUEST_API.flyToNpc(false) end
-						end)
-					else
-						task.defer(function()
-							if npcFarmEnabled and multiNpcState.enabled then
-								teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET)
-								QUEST_API.npcReady = true
-							end
-						end)
-					end
+					task.defer(function()
+						if npcFarmEnabled and multiNpcState.enabled and selectedNpcIndex == nextIdx then
+							teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET)
+							QUEST_API.npcReady = true
+							if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, nextSpot.Name) end
+						end
+					end)
 				end
 			end
 		end
