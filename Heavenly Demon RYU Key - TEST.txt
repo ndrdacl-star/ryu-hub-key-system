@@ -4330,7 +4330,6 @@ local NAV_ITEMS = {
 	{ Key = "Stat Farming",   Label = "Stat Farming",   Sub = "Train stats, movement, jump and view gain estimators" },
 	{ Key = "NPC Farming",    Label = "NPC Farming",    Sub = "Select NPC targets, bring NPCs and use combat skills" },
 	{ Key = "Quest Farming",  Label = "Quest Farming",  Sub = "Automate Sath quests and recover stalled quest farming" },
-	{ Key = "AFK Farm",       Label = "AFK Farm",       Sub = "Configure AFK goals, priorities and reward targets" },
 	{ Key = "Shop",           Label = "Shop",           Sub = "Demon shard packs and shop controls" },
 	{ Key = "Wiki",           Label = "Wiki",           Sub = "Skills, NPCs, training areas and progression guide" },
 	{ Key = "Logs",           Label = "Logs",           Sub = "Recent actions and troubleshooting messages" },
@@ -4403,6 +4402,9 @@ for idx, item in ipairs(NAV_ITEMS) do
 		switchPage(item.Key)
 	end)
 end
+
+-- Internal AFK settings page retained for compatibility, but not shown in the sidebar.
+pages["AFK Farm"] = makeScrollList(pageBody, false)
 
 --// MAIN OVERVIEW + LIVE ACTIVITY WINDOW
 local function buildMainOverview()
