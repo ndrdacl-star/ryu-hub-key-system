@@ -41,7 +41,7 @@ local CONFIG = {
 	-- Auto Farm Stats travel: fly directly to the area instead of teleporting.
 	-- Needs flight unlocked in game (double jump). Works with keyboard or touch controls.
 	FLY_TO_STAT           = true,
-	FLY_LOCK_CAMERA       = true,           -- lock the camera onto every flight destination (stat areas and NPC farm spots)
+	FLY_LOCK_CAMERA       = true,           -- lock the camera only while travelling to the selected stat area
 	FLY_SPEED_PERCENT     = 1.5,            -- fly at this fraction of the player's own flying speed (1.0 = 100%, 1.5 = 150%)
 	FLY_SPEED             = 250,            -- fallback studs/second if the player's flying speed could not be measured
 	FLY_TOGGLE_KEY        = Enum.KeyCode.Space, -- double-tapped to start / stop flying
@@ -2989,13 +2989,13 @@ do
 				end
 				-- Keep normal character collision enabled during travel; flight must route around geometry.
 				oldCamType = workspace.CurrentCamera.CameraType
-				if CONFIG.FLY_LOCK_CAMERA ~= false then
-					startCamera(hrp) -- destination lock applies to every stat area and NPC farm position
+				if CONFIG.FLY_LOCK_CAMERA ~= false and target.Kind == "stat" then
+					startCamera(hrp) -- camera lock is only for the selected stat area
 				end
 				if not flyBaseSpeed then
 					measureFlySpeed(hrp, alive) -- first trip only; retain the existing speed measurement
 					if not alive() then return end
-					if CONFIG.FLY_LOCK_CAMERA ~= false then startCamera(hrp) end -- measurement releases controls; reassert the lock
+					if CONFIG.FLY_LOCK_CAMERA ~= false and target.Kind == "stat" then startCamera(hrp) end -- reassert only for selected stat-area travel
 				end
 
 				local route = buildRoute(hrp.Position, flyGoal)
