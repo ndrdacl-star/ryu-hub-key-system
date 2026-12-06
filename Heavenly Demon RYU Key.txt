@@ -702,6 +702,7 @@ local bringNpcActive = CONFIG.BRING_NPC_ENABLED
 local bringOnlySelected = CONFIG.BRING_ONLY_SELECTED
 local spherePunchActive = CONFIG.SPHERE_PUNCH_ENABLED
 local selectedNpcIndex = 1
+local multiNpcState = { enabled = false, indices = { 1, 2, 3 }, slot = 1, noTargetAt = nil }
 local selectedStatIndex = 1
 local statFarmEnabled = false
 
@@ -1943,6 +1944,22 @@ end
 
 local function getSelectedNpcSpot()
 	return CONFIG.NPC_FARM_SPOTS[selectedNpcIndex] or CONFIG.NPC_FARM_SPOTS[1]
+end
+
+multiNpcState.getSpot = function(slot)
+	local idx = multiNpcState.indices[slot or multiNpcState.slot]
+	return CONFIG.NPC_FARM_SPOTS[idx] or CONFIG.NPC_FARM_SPOTS[1]
+end
+multiNpcState.isSelectedName = function(name)
+	local lower = string.lower(tostring(name or ""))
+	if not multiNpcState.enabled then
+		return string.find(lower, string.lower(getSelectedNpcSpot().Name), 1, true) ~= nil
+	end
+	for slot = 1, 3 do
+		local spot = multiNpcState.getSpot(slot)
+		if spot and string.find(lower, string.lower(spot.Name), 1, true) ~= nil then return true end
+	end
+	return false
 end
 
 local function getSelectedStatOption()
@@ -5160,11 +5177,13 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 	2,
 	"◎",
 	"NPC Spot",
-	"Flies to the spot (or teleports once if Fly To NPC Spot is OFF); never locks your movement.",
+	"Single-target spot, or the first stop in Multi NPC Farm.",
 	function() return CONFIG.NPC_FARM_SPOTS end,
 	selectedNpcIndex,
 	function(idx, spot)
 		selectedNpcIndex = idx
+		multiNpcState.indices[1] = idx
+		multiNpcState.slot = 1
 		cachedTargetModel = nil
 		cachedTargetPart = nil
 		lastNpcScanTime = 0
@@ -5180,13 +5199,75 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 				teleportOnceToPosition(pos)
 			end
 		end
-		pushLog("NPC Spot -> " .. spot.Name)
+		pushLog("NPC Spot 1 -> " .. spot.Name)
 	end
+)
+
+local _, setMultiNpc = makeToggleRow(
+	farmPage, 3, "⇄", "Multi NPC Farm (Max 3)",
+	"Cycles through up to three selected NPC areas using the existing flight movement.",
+	false,
+	function(on)
+		multiNpcState.enabled = on == true
+		multiNpcState.slot = 1
+		multiNpcState.noTargetAt = nil
+		selectedNpcIndex = multiNpcState.indices[1] or 1
+		cachedTargetModel, cachedTargetPart = nil, nil
+		lastNpcScanTime = 0
+		if npcFarmEnabled then
+			if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+				QUEST_API.npcReady = false
+				QUEST_API.flyToNpc(false)
+			else
+				local spot = getSelectedNpcSpot()
+				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET)
+				QUEST_API.npcReady = true
+			end
+		end
+		pushLog("Multi NPC Farm: " .. (multiNpcState.enabled and "ON" or "OFF"))
+	end
+)
+
+local function setMultiNpcSelection(slot, idx, spot)
+	for other = 1, 3 do
+		if other ~= slot and multiNpcState.indices[other] == idx then
+			multiNpcState.indices[other] = nil
+		end
+	end
+	multiNpcState.indices[slot] = idx
+	if slot == 1 then
+		selectedNpcIndex = idx
+		multiNpcState.slot = 1
+	end
+	multiNpcState.noTargetAt = nil
+	cachedTargetModel, cachedTargetPart = nil, nil
+	lastNpcScanTime = 0
+	if npcFarmEnabled and multiNpcState.enabled and multiNpcState.slot == slot then
+		if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+			QUEST_API.npcReady = false
+			QUEST_API.flyToNpc(false)
+		else
+			teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET)
+			QUEST_API.npcReady = true
+		end
+	end
+	pushLog("Multi NPC Slot " .. tostring(slot) .. " -> " .. spot.Name)
+end
+
+local _, setNpcSlot2 = makeSearchDropdownRow(
+	farmPage, 4, "②", "NPC Stop 2", "Optional second NPC area.",
+	function() return CONFIG.NPC_FARM_SPOTS end, multiNpcState.indices[2],
+	function(idx, spot) setMultiNpcSelection(2, idx, spot) end
+)
+local _, setNpcSlot3 = makeSearchDropdownRow(
+	farmPage, 5, "③", "NPC Stop 3", "Optional third NPC area.",
+	function() return CONFIG.NPC_FARM_SPOTS end, multiNpcState.indices[3],
+	function(idx, spot) setMultiNpcSelection(3, idx, spot) end
 )
 
 local _, setBringNpc = makeToggleRow(
 	farmPage,
-	3,
+	6,
 	"🧲",
 	"Auto Bring NPC",
 	"Pulls nearby living NPCs right in front of you without locking your movement.",
@@ -5201,7 +5282,7 @@ farmToggleSetters.BRING_NPC = setBringNpc
 
 makeToggleRow(
 	farmPage,
-	4,
+	7,
 	"🎯",
 	"Bring Only Selected NPC",
 	"ON: pulls NPCs matching selected spot name • OFF: pulls any living NPC in range.",
@@ -5214,7 +5295,7 @@ makeToggleRow(
 
 local _, setSpherePunch = makeToggleRow(
 	farmPage,
-	5,
+	8,
 	"✦",
 	"Sphere Punch",
 	"Automatically fires Skill_SpherePunch whenever you are near a living NPC.",
@@ -5228,7 +5309,7 @@ farmToggleSetters.SPHERE_PUNCH = setSpherePunch
 
 makeToggleRow(
 	farmPage,
-	5,
+	9,
 	"👁",
 	"Hide Sphere Punch Effect",
 	"Makes the Sphere Punch visuals invisible on your screen only. The skill still works the same.",
@@ -5239,7 +5320,7 @@ makeToggleRow(
 	end
 )
 
-makeToggleRow(farmPage, 6, "🕊", "Fly To NPC Spot",
+makeToggleRow(farmPage, 10, "🕊", "Fly To NPC Spot",
 	"ON: fly to the NPC spot (waits 5-15s after dying, then flies back). OFF: teleport.",
 	CONFIG.FLY_TO_NPC,
 	function(val)
@@ -10111,7 +10192,7 @@ local function collectLivingNPCs(fromPos, preferredName, onlyPreferred)
 end
 
 local function scanNearestLivingNPC(fromPos, preferredName)
-	local list = collectLivingNPCs(fromPos, preferredName, false)
+	local list = collectLivingNPCs(fromPos, preferredName, multiNpcState.enabled)
 	local first = list[1]
 	return first and first.Model or nil, first and first.Root or nil
 end
@@ -10383,10 +10464,45 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 
 	local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
 	if targetModel and targetPart then
+		multiNpcState.noTargetAt = nil
 		local bringSuffix = bringNpcActive and (" • Bringing (" .. tostring(pulled) .. ")") or ""
 		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (Alive)" .. bringSuffix
 	else
 		npcTargetStatus.Text = "Target: " .. spot.Name .. " (Waiting for respawn...)"
+		if multiNpcState.enabled then
+			multiNpcState.noTargetAt = multiNpcState.noTargetAt or os.clock()
+			if os.clock() - multiNpcState.noTargetAt >= 4 then
+				multiNpcState.noTargetAt = nil
+				local nextSlot = multiNpcState.slot
+				for _ = 1, 3 do
+					nextSlot = (nextSlot % 3) + 1
+					local idx = multiNpcState.indices[nextSlot]
+					if idx then break end
+				end
+				local nextIdx = multiNpcState.indices[nextSlot]
+				if nextIdx and nextIdx ~= selectedNpcIndex then
+					multiNpcState.slot = nextSlot
+					selectedNpcIndex = nextIdx
+					local nextSpot = getSelectedNpcSpot()
+					cachedTargetModel, cachedTargetPart = nil, nil
+					lastNpcScanTime = 0
+					npcTargetStatus.Text = "Moving to: " .. nextSpot.Name
+					if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+						QUEST_API.npcReady = false
+						task.defer(function()
+							if npcFarmEnabled and multiNpcState.enabled then QUEST_API.flyToNpc(false) end
+						end)
+					else
+						task.defer(function()
+							if npcFarmEnabled and multiNpcState.enabled then
+								teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET)
+								QUEST_API.npcReady = true
+							end
+						end)
+					end
+				end
+			end
+		end
 	end
 end)
 
