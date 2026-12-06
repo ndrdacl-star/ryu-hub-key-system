@@ -4741,34 +4741,74 @@ do
 
 	local afkPanel = makeInstance("Frame", {
 		Name = "AFKStatusPanel", AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 142),
-		BackgroundColor3 = Color3.fromRGB(13, 13, 16), BorderSizePixel = 0,
+		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(330, 218),
+		BackgroundColor3 = Color3.fromRGB(10, 9, 12), BorderSizePixel = 0,
 		Visible = false, Active = true, ZIndex = 9010,
 	}, gui)
-	round(afkPanel, 14)
-	border(afkPanel, C.accent, 1.3, 0.08)
+	round(afkPanel, 16)
+	border(afkPanel, Color3.fromRGB(150, 38, 51), 1.5, 0.04)
+	makeInstance("Frame", {
+		Position = UDim2.fromOffset(14, 38), Size = UDim2.new(1, -28, 0, 2),
+		BackgroundColor3 = Color3.fromRGB(176, 43, 58), BorderSizePixel = 0, ZIndex = 9011,
+	}, afkPanel)
 
 	makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(12, 9), Size = UDim2.new(1, -24, 0, 20),
-		BackgroundTransparency = 1, Text = "HEAVENLY DEMON CULT  •  AFK STATUS",
-		TextColor3 = C.accent, TextSize = 12, Font = Enum.Font.GothamBlack,
+		Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 22),
+		BackgroundTransparency = 1, Text = "HEAVENLY DEMON CULT",
+		TextColor3 = Color3.fromRGB(224, 178, 91), TextSize = 13, Font = Enum.Font.GothamBlack,
 		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9011,
 	}, afkPanel)
 
-	local afkRunStatus = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(12, 34), Size = UDim2.new(1, -24, 0, 25),
-		BackgroundTransparency = 1, Text = "CURRENT FARM: WAITING",
-		TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, ZIndex = 9011,
+	local farmStatusCard = makeInstance("Frame", {
+		Position = UDim2.fromOffset(14, 49), Size = UDim2.new(1, -28, 0, 39),
+		BackgroundColor3 = Color3.fromRGB(25, 17, 21), BorderSizePixel = 0, ZIndex = 9011,
 	}, afkPanel)
+	round(farmStatusCard, 8)
+	border(farmStatusCard, Color3.fromRGB(100, 35, 45), 1, 0.25)
 
-	local afkStatsStatus = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(12, 64), Size = UDim2.new(1, -24, 0, 42),
-		BackgroundTransparency = 1, Text = "FS: --   BT: --   PSY: --\\nMS: --   JF: --",
-		TextColor3 = C.sub, TextSize = 10, Font = Enum.Font.Gotham,
-		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-		TextWrapped = true, ZIndex = 9011,
-	}, afkPanel)
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(9, 4), Size = UDim2.new(1, -18, 0, 10),
+		BackgroundTransparency = 1, Text = "CURRENT FARM",
+		TextColor3 = Color3.fromRGB(190, 145, 83), TextSize = 8, Font = Enum.Font.GothamBlack,
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9012,
+	}, farmStatusCard)
+	local afkRunStatus = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(9, 16), Size = UDim2.new(1, -18, 0, 18),
+		BackgroundTransparency = 1, Text = "WAITING",
+		TextColor3 = Color3.fromRGB(242, 235, 226), TextSize = 10, Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, ZIndex = 9012,
+	}, farmStatusCard)
+
+	local afkStatValueLabels = {}
+	local afkStatCards = {
+		{ "FS", "FIST STRENGTH", 14, 96 },
+		{ "BT", "BODY TOUGHNESS", 118, 96 },
+		{ "PSY", "PSYCHIC", 222, 96 },
+		{ "MS", "MOVEMENT SPEED", 66, 148 },
+		{ "JF", "JUMP FORCE", 170, 148 },
+	}
+	for _, info in ipairs(afkStatCards) do
+		local key, label, x, y = info[1], info[2], info[3], info[4]
+		local card = makeInstance("Frame", {
+			Name = "AFKStat_" .. key, Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(94, 43), BackgroundColor3 = Color3.fromRGB(22, 19, 23),
+			BorderSizePixel = 0, ZIndex = 9011,
+		}, afkPanel)
+		round(card, 8)
+		border(card, Color3.fromRGB(111, 42, 51), 1, 0.32)
+		makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(7, 5), Size = UDim2.new(1, -14, 0, 11),
+			BackgroundTransparency = 1, Text = label, TextColor3 = Color3.fromRGB(190, 145, 83),
+			TextSize = 7, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9012,
+		}, card)
+		afkStatValueLabels[key] = makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(7, 17), Size = UDim2.new(1, -14, 0, 21),
+			BackgroundTransparency = 1, Text = "--", TextColor3 = Color3.fromRGB(245, 239, 231),
+			TextSize = 13, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9012,
+		}, card)
+	end
 
 	local afkToggle = makeInstance("TextButton", {
 		Name = "AFKReturnToMain", AnchorPoint = Vector2.new(0.5, 0),
@@ -4809,12 +4849,13 @@ do
 	task.spawn(function()
 		while gui.Parent and isCurrent() do
 			if afkState.enabled then
-				local values = {}
 				for _, key in ipairs({ "FS", "BT", "PSY", "MS", "JF" }) do
 					local value = readPlayerStatValue(key)
-					values[#values + 1] = key .. ": " .. (value ~= nil and tostring(value) or "--")
+					local valueLabel = afkStatValueLabels[key]
+					if valueLabel and valueLabel.Parent then
+						valueLabel.Text = value ~= nil and tostring(value) or "--"
+					end
 				end
-				afkStatsStatus.Text = table.concat(values, "   ", 1, 3) .. "\\n" .. table.concat(values, "   ", 4, 5)
 			end
 			task.wait(1)
 		end
