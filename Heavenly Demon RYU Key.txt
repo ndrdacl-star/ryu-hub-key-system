@@ -2971,6 +2971,7 @@ do
 
 	-- afterDeath = wait a random NPC_DEATH_WAIT (5-15s) before flying back
 	QUEST_API.flyToNpc = function(afterDeath)
+		if CONFIG.NPC_INSTANT_TP then return end
 		local spot = getSelectedNpcSpot()
 		if not spot then return end
 		local t = targets[spot]
@@ -2979,6 +2980,16 @@ do
 			targets[spot] = t
 		end
 		runTrip(t, afterDeath and CONFIG.NPC_DEATH_WAIT or nil, 1, takeRespawnFlag())
+	end
+
+	-- Cancel any already-running NPC flight/tween immediately when Instant NPC TP is enabled.
+	QUEST_API.cancelNpcTravel = function()
+		if activeTarget and activeTarget.Kind == "npc" then
+			serial += 1
+			activeChar, activeTarget, activeAlive = nil, nil, nil
+			releaseKeys()
+			stopCamera()
+		end
 	end
 
 	-- Used by Auto Sath Quest (Psychic training): hover with the game's own flight, through the same takeoff / landing
@@ -5270,7 +5281,7 @@ local _, setNpcSlot3 = makeSearchDropdownRow(
 
 -- Direct NPC travel option. When enabled, NPC trips skip tweening and flight.
 makeToggleRow(
-	farmPage, 6, "⚡", "Instant NPC TP",
+	farmPage, 11, "⚡", "Instant NPC TP",
 	"Directly moves to the selected NPC stop instead of tweening or flying.",
 	CONFIG.NPC_INSTANT_TP,
 	function(on)
@@ -5279,6 +5290,7 @@ makeToggleRow(
 			local spot = getSelectedNpcSpot()
 			local pos = spot.Position + CONFIG.SPOT_OFFSET
 			if CONFIG.NPC_INSTANT_TP then
+				if QUEST_API.cancelNpcTravel then pcall(QUEST_API.cancelNpcTravel) end
 				teleportOnceToPosition(pos, true)
 				QUEST_API.npcReady = true
 				if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
@@ -5302,7 +5314,7 @@ makeToggleRow(
 do
 	local minSpeed, maxSpeed = 20, 500
 	local row = makeInstance("Frame", {
-		LayoutOrder = 7,
+		LayoutOrder = 12,
 		Size = UDim2.new(1, 0, 0, 76),
 		BackgroundColor3 = C.card,
 		BackgroundTransparency = 0.25,
