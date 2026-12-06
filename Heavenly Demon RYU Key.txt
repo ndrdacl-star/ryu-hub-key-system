@@ -9691,34 +9691,33 @@ do
 			end
 		)
 
-		local invisible, invisWatch = false, false
-		local invisOn, invisRun = false, 0
+		local invisState = { invisible = false, watch = false, on = false, run = 0 }
 		local function watchInvisible()
-			if invisWatch then return end
-			invisWatch = true
+			if invisState.watch then return end
+			invisState.watch = true
 			local remote = ReplicatedStorage:FindFirstChild("RemoteEvent") or ReplicatedStorage:WaitForChild("RemoteEvent", 5)
 			if remote then
 				remote.OnClientEvent:Connect(function(data)
 					if type(data) == "table" and data[1] == "Invisible" and data[3] == player then
-						invisible = data[2] == true
+						invisState.invisible = data[2] == true
 					end
 				end)
 			end
-			player.CharacterAdded:Connect(function() invisible = false end)
+			player.CharacterAdded:Connect(function() invisState.invisible = false end)
 		end
 		makeToggleRow(settingsPage, 25, "👻", "Auto Invisible",
 			"Keeps you invisible: uses the Invisible skill whenever you are visible (checked every 2 seconds).",
 			false,
 			function(val)
-				invisOn = val
-				invisRun += 1
+				invisState.on = val
+				invisState.run += 1
 				pushLog("Auto Invisible: " .. (val and "ON" or "OFF"))
 				if not val then return end
 				watchInvisible()
-				local mine = invisRun
+				local mine = invisState.run
 				task.spawn(function()
-					while invisOn and mine == invisRun and gui.Parent and isCurrent() do
-						if not invisible and player.Character then
+					while invisState.on and mine == invisState.run and gui.Parent and isCurrent() do
+						if not invisState.invisible and player.Character then
 							pcall(fire, { "Skill_Invisible" })
 							task.wait(5) -- wait for the server answer / skill cooldown
 						end
