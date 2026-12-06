@@ -4673,6 +4673,7 @@ do
 		enabled = false,
 		modes = { NPC = false, STATS = false, QUESTS = false },
 		autoProgression = false,
+		customFarming = false,
 	}
 	local afkState = genv.RYU_HUB_AFK_STATE
 
@@ -5132,9 +5133,8 @@ do
 
 	local function setAfkMode(enabled)
 		afkState.enabled = enabled == true
-		-- The master AFK toggle also starts/stops Auto Progression.
-		-- This prevents AFK Mode from opening the overlay while leaving every goal idle.
-		afkState.autoProgression = afkState.enabled
+		-- AFK visibility is independent from custom goal selection.
+		-- Default mode delegates to farm toggles already enabled by the player.
 		afkOverlay.Visible = afkState.enabled
 		afkPanel.Visible = afkState.enabled and not afkMinimized
 		afkToggle.Visible = afkState.enabled
@@ -5322,6 +5322,20 @@ do
 			refresh()
 			b.MouseButton1Click:Connect(function() settings.goals[key] = not settings.goals[key]; refresh() end)
 		end
+			local customButton = makeInstance("TextButton", {
+			Name = "AFKCustomFarmingToggle",
+			Position = UDim2.fromOffset(12, 140), Size = UDim2.new(1, -24, 0, 30),
+			BackgroundColor3 = afkState.customFarming and C.pillOn or Color3.fromRGB(35, 27, 31),
+			Text = "CUSTOM FARMING  •  " .. (afkState.customFarming and "ON" or "OFF"),
+			TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBlack, ZIndex = 9031,
+		}, activeSettingsFrame)
+		round(customButton, 7); border(customButton, C.stroke, 1, 0.35)
+		customButton.MouseButton1Click:Connect(function()
+			afkState.customFarming = not afkState.customFarming
+			customButton.Text = "CUSTOM FARMING  •  " .. (afkState.customFarming and "ON" or "OFF")
+			customButton.BackgroundColor3 = afkState.customFarming and C.pillOn or Color3.fromRGB(35, 27, 31)
+			pushLog(afkState.customFarming and "AFK Custom Farming enabled" or "AFK Custom Farming disabled; using existing farm toggles")
+		end)
 		goalButton(8, "STAT GRIND", "STATS")
 		local function secondGoal(y, label, key)
 			local b = makeInstance("TextButton", {
@@ -5340,7 +5354,7 @@ do
 		makeInstance("TextLabel", {
 			Position = UDim2.fromOffset(12, 78), Size = UDim2.new(1, -24, 0, 48),
 			BackgroundTransparency = 1,
-			Text = "Shard target is a checkpoint, not a stop limit. NPC tiers advance one at a time after quest progress + Total Power checks; low health triggers fallback.",
+			Text = "Custom Farming OFF: AFK uses farm toggles already enabled elsewhere in the hub. Turn it ON to use the goals and targets configured here. Shard target is a checkpoint; NPC tiers use progress + Total Power checks.",
 			TextColor3 = C.sub, TextSize = 9, TextWrapped = true,
 			Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 9031,
@@ -5401,6 +5415,7 @@ genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
     enabled = false,
     modes = { NPC = false, STATS = false, QUESTS = false },
     autoProgression = false,
+    customFarming = false,
 }
 local mainPage = pages["Dashboard"]
 -- Reputation targeting and Sphere Auto Kill are also available from the normal UI (AFK mode is not required).
@@ -12757,25 +12772,41 @@ end
 				end
 				local cfg = state.settings
 				local goals = cfg and cfg.goals or {}
-				local wantsQuest = goals.QUESTS == true or (state.modes and state.modes.QUESTS == true) or state.autoProgression == true
-				local wantsNpc = goals.NPC == true or (state.modes and state.modes.NPC == true)
-				local wantsStats = goals.STATS == true or (state.modes and state.modes.STATS == true)
-				local wantsShards = goals.SHARDS == true
+				local customMode = state.customFarming == true
+				local wantsQuest, wantsNpc, wantsStats, wantsShards = false, false, false, false
 				local priority = cfg and cfg.priority or "Balanced"
 				local mode
-				if wantsShards then
+				if not customMode then
+					-- Pass-through mode: keep every existing farm toggle enabled by the player running.
+					local active = {}
+					if CONFIG.AUTO_SATH_QUEST then table.insert(active, "MAIN QUESTS") end
+					if npcFarmEnabled then table.insert(active, "NPC FARMING") end
+					if statFarmEnabled then table.insert(active, "STATS FARMING") end
+					if DT.enabled then table.insert(active, "DEATH TRAINING") end
+					if CONFIG.AUTO_FARM_MS then table.insert(active, "MS FARM") end
+					if CONFIG.AUTO_FARM_JF then table.insert(active, "JF FARM") end
+					if CONFIG.AUTO_BEST_AREA then table.insert(active, "BEST AREA") end
+					if CONFIG.WEIGHT_GRIND then table.insert(active, "WEIGHT GRIND") end
+					mode = #active > 0 and ("DEFAULT  •  " .. table.concat(active, " + ")) or "DEFAULT  •  NO FARM TOGGLES ENABLED"
+				else
+					wantsQuest = goals.QUESTS == true
+					wantsNpc = goals.NPC == true
+					wantsStats = goals.STATS == true
+					wantsShards = goals.SHARDS == true
+				end
+				if customMode and wantsShards then
 					mode = "SHARD ITEM FARM"
-				elseif priority == "Main Quest First" then
+				elseif customMode and priority == "Main Quest First" then
 					mode = wantsQuest and "MAIN QUESTS" or (wantsNpc and "NPC FARMING" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
-				elseif priority == "NPC Progress First" then
+				elseif customMode and priority == "NPC Progress First" then
 					mode = wantsNpc and "NPC FARMING" or (wantsQuest and "MAIN QUESTS" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
-				elseif wantsQuest and wantsNpc then
+				elseif customMode and wantsQuest and wantsNpc then
 					if os.clock() - runtime.lastBalanced >= 45 then
 						runtime.balancedPick = runtime.balancedPick == "QUESTS" and "NPC" or "QUESTS"
 						runtime.lastBalanced = os.clock()
 					end
 					mode = runtime.balancedPick == "NPC" and "NPC FARMING" or "MAIN QUESTS"
-				else
+				elseif customMode then
 					mode = wantsQuest and "MAIN QUESTS" or (wantsNpc and "NPC FARMING" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
 				end
 				local modeChanged = runtime.lastMode ~= mode
@@ -12784,7 +12815,9 @@ end
 					pushLog("AFK goal: " .. mode)
 				end
 				if modeChanged then
-					if mode == "MAIN QUESTS" then
+					if not customMode then
+						report(mode)
+					elseif mode == "MAIN QUESTS" then
 						setNpc(false); setStats(false); applyQuest(true)
 						report("AFK ACTIVE  •  MAIN QUESTS")
 					elseif mode == "NPC FARMING" then
@@ -12819,7 +12852,7 @@ end
 						report("AFK ACTIVE  •  IDLE — SELECT A GOAL")
 					end
 				end
-				if mode == "NPC FARMING" and cfg and goals.NPC == true then
+				if customMode and mode == "NPC FARMING" and cfg and goals.NPC == true then
 					local statsTotal, statsReadable = 0, true
 					for _, key in ipairs({ "FS", "BT", "PSY", "MS", "JF" }) do
 						local value = tonumber(readPlayerStatValue(key))
@@ -12867,7 +12900,7 @@ end
 						task.wait(1)
 					end
 				end
-				if mode == "STATS FARMING" and cfg then
+				if customMode and mode == "STATS FARMING" and cfg then
 					local target = parseShortNumber(cfg.statTarget)
 					local current = tonumber(readPlayerStatValue(cfg.statKey)) or 0
 					if target and current >= target then
@@ -12878,7 +12911,7 @@ end
 						report("STAT GOAL COMPLETE  •  " .. tostring(cfg.statKey))
 					end
 				end
-				if mode == "SHARD ITEM FARM" and cfg then
+				if customMode and mode == "SHARD ITEM FARM" and cfg then
 					local shop = genv.RYU_HUB_SHOP_API
 					local itemName, packNo = nil, nil
 					if shop and shop.packs then
