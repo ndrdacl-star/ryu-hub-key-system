@@ -212,6 +212,7 @@ local CONFIG = {
 	-- Bring NPC settings
 	BRING_NPC_ENABLED     = false,
 	BRING_ONLY_SELECTED   = false,
+	FARM_STATS_WHEN_NPCS_DEAD = false,
 	BRING_DISTANCE        = 8,
 	BRING_MAX_COUNT       = 8,
 	BRING_INTERVAL        = 0.16,
@@ -711,7 +712,7 @@ local bringNpcActive = CONFIG.BRING_NPC_ENABLED
 local bringOnlySelected = CONFIG.BRING_ONLY_SELECTED
 local spherePunchActive = CONFIG.SPHERE_PUNCH_ENABLED
 local selectedNpcIndex = 1
-CONFIG._RYU_MULTI_NPC_STATE = { enabled = false, indices = { 1, 2, 3 }, slot = 1, noTargetAt = nil }
+CONFIG._RYU_MULTI_NPC_STATE = { enabled = false, indices = { 8, 7, 6 }, slot = 1, noTargetAt = nil, knownNPCs = {} }
 local selectedStatIndex = 1
 local statFarmEnabled = false
 
@@ -4379,6 +4380,7 @@ local pageBody = makeInstance("Frame", {
 local NAV_ITEMS = {
 	{ Key = "Main",           Label = "Main",           Sub = "Hub status, key access and player information" },
 	{ Key = "Player Stats",   Label = "Player Stats",   Sub = "View replicated stats for players in this server" },
+	{ Key = "Players",        Label = "Players",        Sub = "Select, spectate and target players in this server" },
 	{ Key = "Dashboard",      Label = "Dashboard",      Sub = "Quick actions, respawn and hub controls" },
 	{ Key = "Training Spots", Label = "Training Spots", Sub = "Choose your FS, BT, MS, JF and PP locations" },
 	{ Key = "Stat Farming",   Label = "Stat Farming",   Sub = "Train stats, movement, jump and view gain estimators" },
@@ -6358,76 +6360,180 @@ makeToggleRow(
 	end
 )
 
--- Multi-stop controls are locally scoped to protect Luau's 200-register limit.
+-- Multi-NPC picker and priority farm are isolated to stay below Luau's 200-register limit.
 do
-makeToggleRow(
-	farmPage, 7, "⇄", "Multi NPC Farm (Max 3)",
-	"[RISKIER] Rotates through up to three selected NPC areas after each confirmed NPC death.",
-	false,
-	function(on)
-		if on and npcFarmEnabled and QUEST_API.setNpcFarm then
-			QUEST_API.setNpcFarm(false)
+	local state = CONFIG._RYU_MULTI_NPC_STATE
+	local selected = {}
+	for _, idx in ipairs(state.indices) do selected[idx] = true end
+
+	local holder = makeInstance("Frame", {
+		LayoutOrder = 7, Size = UDim2.new(1, 0, 0, 54),
+		BackgroundTransparency = 1, ClipsDescendants = false, ZIndex = 15,
+	}, farmPage)
+	local card = makeInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = C.card,
+		BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 15,
+	}, holder)
+	round(card, 16)
+	border(card)
+	makeBadge(card, "⇄", C.text)
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(52, 7), Size = UDim2.new(1, -220, 0, 18),
+		BackgroundTransparency = 1, Text = "Multi-NPC Selection",
+		TextColor3 = C.text, TextSize = 13, Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 16,
+	}, card)
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(52, 23), Size = UDim2.new(1, -220, 0, 25),
+		BackgroundTransparency = 1, Text = "Select multiple NPCs; highest tier is prioritized first.",
+		TextColor3 = C.sub, TextSize = 10, Font = Enum.Font.Gotham,
+		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 16,
+	}, card)
+	local selector = makeInstance("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(164, 32), BackgroundColor3 = C.cardAlt,
+		AutoButtonColor = false, Text = "Choose NPCs  v",
+		TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold,
+		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 17,
+	}, card)
+	round(selector, 12)
+	border(selector, C.stroke, 1, 0.35)
+	local menu = makeInstance("Frame", {
+		Position = UDim2.new(1, -176, 0, 54), Size = UDim2.fromOffset(164, 166),
+		BackgroundColor3 = C.dropdownBg, BorderSizePixel = 0, Visible = false,
+		ClipsDescendants = true, ZIndex = 60,
+	}, holder)
+	round(menu, 14)
+	border(menu, C.stroke, 1, 0.25)
+	local list = makeInstance("ScrollingFrame", {
+		Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 1, -10),
+		BackgroundTransparency = 1, BorderSizePixel = 0, Active = true,
+		ScrollingEnabled = true, ScrollBarThickness = 2, ScrollBarImageColor3 = C.accent,
+		CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ZIndex = 61,
+	}, menu)
+	makeInstance("UIListLayout", {
+		Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder,
+	}, list)
+
+	local function orderedSelection()
+		local out = {}
+		for idx = #CONFIG.NPC_FARM_SPOTS, 1, -1 do
+			if selected[idx] then table.insert(out, idx) end
 		end
-		CONFIG._RYU_MULTI_NPC_STATE.enabled = on == true
-		CONFIG._RYU_MULTI_NPC_STATE.slot = 1
-		CONFIG._RYU_MULTI_NPC_STATE.noTargetAt = nil
-		cachedTargetModel, cachedTargetPart = nil, nil
-		lastNpcScanTime = 0
-		if CONFIG._RYU_MULTI_NPC_STATE.enabled then
-			local spot = getSelectedNpcSpot()
-			QUEST_API.npcReady = false
-			if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
-				QUEST_API.flyToNpc(false)
-			else
-				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
-				QUEST_API.npcReady = true
+		return out
+	end
+	local function refreshPicker()
+		local names = {}
+		for _, idx in ipairs(orderedSelection()) do
+			table.insert(names, CONFIG.NPC_FARM_SPOTS[idx].Name)
+		end
+		selector.Text = (#names == 0 and "Choose NPCs  v")
+			or ("  " .. table.concat(names, ", ") .. (menu.Visible and "  ^" or "  v"))
+		for _, child in ipairs(list:GetChildren()) do
+			if child:IsA("TextButton") then child:Destroy() end
+		end
+		for idx, spot in ipairs(CONFIG.NPC_FARM_SPOTS) do
+			local isSelected = selected[idx] == true
+			local option = makeInstance("TextButton", {
+				LayoutOrder = #CONFIG.NPC_FARM_SPOTS - idx + 1,
+				Size = UDim2.new(1, 0, 0, 25),
+				BackgroundColor3 = isSelected and C.btnIdle or C.dropdownBg,
+				AutoButtonColor = false,
+				Text = "  " .. spot.Name .. (isSelected and "  ✓" or ""),
+				TextColor3 = isSelected and C.text or C.sub,
+				TextSize = 10, Font = isSelected and Enum.Font.GothamBold or Enum.Font.GothamMedium,
+				TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 62,
+			}, list)
+			round(option, 8)
+			option.MouseButton1Click:Connect(function()
+				if selected[idx] then
+					if state.enabled and #orderedSelection() <= 1 then
+						pushLog("Multi NPC Farm needs at least one selected NPC")
+						return
+					end
+					selected[idx] = nil
+				else
+					selected[idx] = true
+				end
+				state.indices = orderedSelection()
+				state.slot = 1
+				state.knownNPCs = {}
+				state.statsPause = false
+				state.noTargetAt = nil
+				cachedTargetModel, cachedTargetPart = nil, nil
+				CONFIG._NPC_INSTANT_TRACKED_MODEL = nil
+				CONFIG._NPC_INSTANT_TRACKED_HUM = nil
+				lastNpcScanTime = 0
+				if state.enabled and #state.indices > 0 then
+					local spot = getSelectedNpcSpot()
+					QUEST_API.npcReady = false
+					if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
+						QUEST_API.flyToNpc(false)
+					else
+						teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+						QUEST_API.npcReady = true
+					end
+				end
+				refreshPicker()
+				pushLog("Multi NPC selection: " .. (#state.indices > 0 and #state.indices or 0) .. " selected")
+			end)
+		end
+	end
+	selector.MouseButton1Click:Connect(function()
+		menu.Visible = not menu.Visible
+		holder.Size = menu.Visible and UDim2.new(1, 0, 0, 226) or UDim2.new(1, 0, 0, 54)
+		refreshPicker()
+	end)
+	refreshPicker()
+
+	makeToggleRow(farmPage, 8, "⇄", "Multi NPC Farm",
+		"Farms selected NPCs from highest tier to lower tiers, then returns to the highest available tier.",
+		false, function(on)
+			if on and #state.indices == 0 then
+				pushLog("Select at least one NPC before enabling Multi NPC Farm")
+				return
 			end
-		end
-		pushLog("Multi NPC Farm: " .. (CONFIG._RYU_MULTI_NPC_STATE.enabled and "ON" or "OFF"))
-	end
-)
-
-local function setMultiNpcSelection(slot, idx, spot)
-	for other = 1, 3 do
-		if other ~= slot and CONFIG._RYU_MULTI_NPC_STATE.indices[other] == idx then
-			CONFIG._RYU_MULTI_NPC_STATE.indices[other] = nil
-		end
-	end
-	CONFIG._RYU_MULTI_NPC_STATE.indices[slot] = idx
-	if slot == 1 then
-		CONFIG._RYU_MULTI_NPC_STATE.slot = 1
-	end
-	CONFIG._RYU_MULTI_NPC_STATE.noTargetAt = nil
-	cachedTargetModel, cachedTargetPart = nil, nil
-	lastNpcScanTime = 0
-	if CONFIG._RYU_MULTI_NPC_STATE.enabled and CONFIG._RYU_MULTI_NPC_STATE.slot == slot then
-		QUEST_API.npcReady = false
-		if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
-			QUEST_API.flyToNpc(false)
-		else
-			teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
-			QUEST_API.npcReady = true
-		end
-	end
-	pushLog("Multi NPC Slot " .. tostring(slot) .. " -> " .. spot.Name)
-end
-
-local _, setNpcSlot1 = makeSearchDropdownRow(
-	farmPage, 8, "①", "NPC Stop 1", "[RISKIER] First independent stop used only by Multi NPC Farm.",
-	function() return CONFIG.NPC_FARM_SPOTS end, CONFIG._RYU_MULTI_NPC_STATE.indices[1],
-	function(idx, spot) setMultiNpcSelection(1, idx, spot) end
-)
-local _, setNpcSlot2 = makeSearchDropdownRow(
-	farmPage, 9, "②", "NPC Stop 2", "[RISKIER] Optional second stop; adds another area to the rotation.",
-	function() return CONFIG.NPC_FARM_SPOTS end, CONFIG._RYU_MULTI_NPC_STATE.indices[2],
-	function(idx, spot) setMultiNpcSelection(2, idx, spot) end
-)
-local _, setNpcSlot3 = makeSearchDropdownRow(
-	farmPage, 10, "③", "NPC Stop 3", "[RISKIER] Optional third stop; adds another area to the rotation.",
-	function() return CONFIG.NPC_FARM_SPOTS end, CONFIG._RYU_MULTI_NPC_STATE.indices[3],
-	function(idx, spot) setMultiNpcSelection(3, idx, spot) end
-)
-
+			if on and npcFarmEnabled and QUEST_API.setNpcFarm then QUEST_API.setNpcFarm(false) end
+			state.enabled = on == true
+			state.slot = 1
+			state.knownNPCs = {}
+			state.statsPause = false
+			state.noTargetAt = nil
+			cachedTargetModel, cachedTargetPart = nil, nil
+			lastNpcScanTime = 0
+			if state.enabled then
+				local spot = getSelectedNpcSpot()
+				QUEST_API.npcReady = false
+				if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
+					QUEST_API.flyToNpc(false)
+				else
+					teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+					QUEST_API.npcReady = true
+				end
+			end
+			pushLog("Multi NPC Farm: " .. (state.enabled and "ON" or "OFF"))
+		end)
+	makeToggleRow(farmPage, 9, "💪", "Farm Stats When NPCs Are Dead",
+		"When every selected NPC has been detected and is dead, temporarily uses your selected stat spot; returns when one respawns.",
+		CONFIG.FARM_STATS_WHEN_NPCS_DEAD, function(on)
+			CONFIG.FARM_STATS_WHEN_NPCS_DEAD = on == true
+			if not on and state.statsPause then
+				state.statsPause = false
+				if state.statsStartedByWait and QUEST_API.setStatFarm then QUEST_API.setStatFarm(false) end
+				state.statsStartedByWait = nil
+				state.slot = 1
+				local spot = getSelectedNpcSpot()
+				QUEST_API.npcReady = false
+				if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
+					QUEST_API.flyToNpc(false)
+				else
+					teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+					QUEST_API.npcReady = true
+				end
+			end
+			pushLog("Farm Stats When NPCs Are Dead: " .. (on and "ON" or "OFF"))
+		end)
 end
 
 -- Instant NPC travel option; scoped in its own block to avoid top-level local pressure.
@@ -14238,6 +14344,27 @@ do
 		shared.autoKillTargetPosition = nil
 		local myPos = getPos(player.Character)
 		if not myPos then return nil end
+		local selectedPlayer = shared.autoKillSelectedPlayer
+		if selectedPlayer then
+			if selectedPlayer == player or selectedPlayer.Parent ~= Players or isFriend(selectedPlayer) then
+				shared.autoKillSelectedPlayer = nil
+				return nil
+			end
+			local selectedPos = getPos(selectedPlayer.Character)
+			local selectedHum = selectedPlayer.Character and selectedPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if selectedPos and selectedHum and selectedHum.Health > 0 then
+				local selectedDistance = (selectedPos - myPos).Magnitude
+				shared.lastReputationDistance = math.floor(selectedDistance + 0.5)
+				if selectedDistance >= 200 and selectedDistance <= 300 then
+					shared.lastReputationSeenAt = os.clock()
+					shared.lastReputationTarget = selectedPlayer.Name
+					shared.autoKillTarget = selectedPlayer
+					shared.autoKillTargetPosition = selectedPos
+					return selectedPlayer, selectedDistance
+				end
+			end
+			return nil
+		end
 		local wanted = shared.reputationTarget or "VILLAIN"
 		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= player and not isFriend(other) and getLeaderboardCategory(other) == wanted then
@@ -15057,28 +15184,49 @@ local function startSpectate(plr)
 	end)
 end
 
-local _, _, getSpectateChoice = makeSearchDropdownRow(
-	settingsPage,
-	9,
-	"👁",
-	"Spectate Player",
-	"Pick a player in the server, then turn Spectate on below to watch them.",
-	getServerPlayerOptions,
-	1,
+local _, _, getPlayerTargetChoice = makeSearchDropdownRow(
+	pages["Players"], 1, "🎯", "Target Player",
+	"Choose one player for Sphere Punch targeting. Friends are excluded.",
+	getServerPlayerOptions, 1,
 	function(_, item)
-		-- picked someone else while spectating: switch to them
+		genv.RYU_HUB_AFK_STATE.autoKillSelectedPlayer = item and item.Player or nil
+		pushLog("PvP target -> " .. (item and item.Name or "None"))
+	end
+)
+
+makeToggleRow(pages["Players"], 2, "✦", "Targeted Sphere Punch",
+	"Fires Sphere Punch at the selected player when they are 200–300 studs away. Turn off to stop.",
+	genv.RYU_HUB_AFK_STATE.autoKillEnabled == true, function(on)
+		local shared = genv.RYU_HUB_AFK_STATE
+		if on then
+			local chosen = getPlayerTargetChoice()
+			if not (chosen and chosen.Player and chosen.Player.Parent == Players) then
+				shared.autoKillEnabled = false
+				pushLog("Choose a valid player before enabling targeted Sphere Punch")
+				return
+			end
+			shared.autoKillSelectedPlayer = chosen.Player
+			shared.autoKillEnabled = true
+		else
+			shared.autoKillEnabled = false
+			shared.autoKillTarget = nil
+		end
+		pushLog("Targeted Sphere Punch: " .. (on and "ON" or "OFF"))
+	end)
+
+local _, _, getSpectateChoice = makeSearchDropdownRow(
+	pages["Players"], 3, "👁", "Spectate Player",
+	"Pick a player in the server, then turn Spectate on below to watch them.",
+	getServerPlayerOptions, 1,
+	function(_, item)
 		if spectatePlayer and item and item.Player then startSpectate(item.Player) end
 	end
 )
 
 local _, setSpectateRow = makeToggleRow(
-	settingsPage,
-	10,
-	"👁",
-	"Spectate",
+	pages["Players"], 4, "👁", "Spectate",
 	"Camera follows the selected player. Turn off to return to your character.",
-	false,
-	function(val)
+	false, function(val)
 		if val then
 			local chosen = getSpectateChoice()
 			if chosen and chosen.Player and chosen.Player.Parent then
@@ -15586,6 +15734,78 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 	end
 
 	local state = CONFIG._RYU_MULTI_NPC_STATE
+	if state.enabled and #state.indices > 0 then
+		rebuildNPCCache(false)
+		state.knownNPCs = state.knownNPCs or {}
+		local allKnown, highestAliveSlot = true, nil
+		for slot, idx in ipairs(state.indices) do
+			local selectedSpot = CONFIG.NPC_FARM_SPOTS[idx]
+			local seen, alive = false, false
+			if selectedSpot then
+				local wantedName = string.lower(selectedSpot.Name)
+				for _, entry in ipairs(npcCache) do
+					if entry.Model and entry.Model.Parent and string.find(entry.LowerName, wantedName, 1, true) then
+						seen = true
+						if entry.Hum and entry.Hum.Health > 0 and not alive then alive = true end
+					end
+				end
+			end
+			if seen then state.knownNPCs[idx] = true end
+			if not state.knownNPCs[idx] then allKnown = false end
+			if alive and not highestAliveSlot then highestAliveSlot = slot end
+		end
+		if allKnown and not highestAliveSlot and CONFIG.FARM_STATS_WHEN_NPCS_DEAD then
+			if not state.statsPause then
+				state.statsPause = true
+				state.statsStartedByWait = not statFarmEnabled
+				if state.statsStartedByWait and QUEST_API.setStatFarm then
+					QUEST_API.setStatFarm(true)
+					pushLog("All selected NPCs are dead; farming stats until they respawn")
+				else
+					pushLog("All selected NPCs are dead; Auto Farm Stats was already active")
+				end
+			end
+			return
+		elseif state.statsPause and highestAliveSlot then
+			state.statsPause = false
+			if state.statsStartedByWait and QUEST_API.setStatFarm then QUEST_API.setStatFarm(false) end
+			state.statsStartedByWait = nil
+			state.slot = highestAliveSlot
+			cachedTargetModel, cachedTargetPart = nil, nil
+			CONFIG._NPC_INSTANT_TRACKED_MODEL = nil
+			CONFIG._NPC_INSTANT_TRACKED_HUM = nil
+			CONFIG._NPC_INSTANT_DEATH_PENDING = nil
+			CONFIG._NPC_DEATH_ROTATED = nil
+			lastNpcScanTime = 0
+			local returnSpot = getSelectedNpcSpot()
+			QUEST_API.npcReady = false
+			if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
+				QUEST_API.flyToNpc(false)
+			else
+				teleportOnceToPosition(returnSpot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+				QUEST_API.npcReady = true
+			end
+			pushLog("Selected NPC respawned; returning to " .. returnSpot.Name)
+			return
+		elseif highestAliveSlot and highestAliveSlot ~= state.slot and not state.statsPause then
+			state.slot = highestAliveSlot
+			cachedTargetModel, cachedTargetPart = nil, nil
+			CONFIG._NPC_INSTANT_TRACKED_MODEL = nil
+			CONFIG._NPC_INSTANT_TRACKED_HUM = nil
+			CONFIG._NPC_INSTANT_DEATH_PENDING = nil
+			CONFIG._NPC_DEATH_ROTATED = nil
+			lastNpcScanTime = 0
+			local prioritySpot = getSelectedNpcSpot()
+			QUEST_API.npcReady = false
+			if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
+				QUEST_API.flyToNpc(false)
+			else
+				teleportOnceToPosition(prioritySpot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
+				QUEST_API.npcReady = true
+			end
+			return
+		end
+	end
 	local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
 	local trackedModel = CONFIG._NPC_INSTANT_TRACKED_MODEL
 	local trackedHum = CONFIG._NPC_INSTANT_TRACKED_HUM
@@ -15613,8 +15833,8 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 	if trackedDead and state.enabled and not CONFIG._NPC_DEATH_ROTATED then
 		CONFIG._NPC_DEATH_ROTATED = true
 		local nextSlot = state.slot
-		for _ = 1, 3 do
-			nextSlot = (nextSlot % 3) + 1
+		for _ = 1, math.max(1, #state.indices) do
+			nextSlot = (nextSlot % math.max(1, #state.indices)) + 1
 			if state.indices[nextSlot] then break end
 		end
 		local nextIdx = state.indices[nextSlot]
