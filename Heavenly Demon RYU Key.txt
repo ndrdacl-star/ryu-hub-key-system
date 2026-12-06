@@ -10201,7 +10201,11 @@ local function collectLivingNPCs(fromPos, preferredName, onlyPreferred)
 end
 
 local function scanNearestLivingNPC(fromPos, preferredName)
-	local list = collectLivingNPCs(fromPos, preferredName, multiNpcState.enabled)
+	-- Keep the original preferred-first, nearest-NPC fallback. Some game NPC
+	-- models do not use the exact spot label as their Model.Name, so a strict
+	-- name-only filter can leave Multi NPC Farm moving correctly but never
+	-- acquiring a target to attack.
+	local list = collectLivingNPCs(fromPos, preferredName, false)
 	local first = list[1]
 	return first and first.Model or nil, first and first.Root or nil
 end
