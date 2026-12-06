@@ -4820,7 +4820,7 @@ do
 	border(profileCard, Color3.fromRGB(111, 42, 51), 1, 0.25)
 	local avatarViewport = makeInstance("ViewportFrame", {
 		Name = "AFKCharacterPreview", Position = UDim2.fromOffset(6, 6),
-		Size = UDim2.new(1, -12, 0, 132), BackgroundColor3 = Color3.fromRGB(12, 10, 14),
+		Size = UDim2.new(1, -12, 0, 112), BackgroundColor3 = Color3.fromRGB(12, 10, 14),
 		BorderSizePixel = 0, ZIndex = 9012,
 	}, profileCard)
 	round(avatarViewport, 8)
@@ -4828,16 +4828,22 @@ do
 	local avatarCamera = makeInstance("Camera", { Name = "PreviewCamera" }, avatarViewport)
 	avatarViewport.CurrentCamera = avatarCamera
 	local afkTitleStatus = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(7, 143), Size = UDim2.new(1, -14, 0, 20),
+		Position = UDim2.fromOffset(7, 122), Size = UDim2.new(1, -14, 0, 17),
 		BackgroundTransparency = 1, Text = "TITLE: --", TextColor3 = Color3.fromRGB(224, 178, 91),
 		TextSize = 9, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9012,
 	}, profileCard)
 	local afkPresenceStatus = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(7, 165), Size = UDim2.new(1, -14, 0, 30),
+		Position = UDim2.fromOffset(7, 160), Size = UDim2.new(1, -14, 0, 17),
 		BackgroundTransparency = 1, Text = "PRESENCE: CHECKING", TextColor3 = Color3.fromRGB(192, 177, 169),
 		TextSize = 8, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = true, ZIndex = 9012,
+	}, profileCard)
+	local afkWingsStatus = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(7, 142), Size = UDim2.new(1, -14, 0, 16),
+		BackgroundTransparency = 1, Text = "WINGS: CHECKING", TextColor3 = Color3.fromRGB(192, 177, 169),
+		TextSize = 8, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9012,
 	}, profileCard)
 
 	local statRows = {}
@@ -5134,17 +5140,72 @@ do
 				equipmentPanel.Position = UDim2.new(0.5, 232 * panelScale, 0.5, 0)
 				local equippedItems = readEquippedInventoryItems()
 				for slot, label in pairs(equipmentRows) do label.Text = equippedItems[slot] or "NONE / NOT EQUIPPED" end
+				afkWingsStatus.Text = "WINGS: " .. tostring(equippedItems.WINGS or "NOT DETECTED")
+				afkPresenceStatus.Text = "PRESENCE: " .. tostring(equippedItems.PRESENCE or readEquippedPresence() or "NOT DETECTED")
 				task.wait(0.25)
 			else
 				task.wait(0.75)
 			end
 		end
 	end)
-	-- Smooth full-body avatar turntable rotation.
+	-- Mirror the live character pose into the viewport clone, then rotate the preview gently.
+	local function getJointPath(root, object)
+		local names = {}
+		local node = object
+		while node and node ~= root do
+			table.insert(names, 1, node.Name)
+			node = node.Parent
+		end
+		return table.concat(names, "/")
+	end
+	local function syncLiveCharacterPose()
+		local character = player.Character
+		if not character or not previewModel or not previewModel.Parent then return end
+		local cloneJoints = {}
+		for _, obj in ipairs(previewModel:GetDescendants()) do
+			if obj:IsA("Motor6D") then cloneJoints[getJointPath(previewModel, obj)] = obj end
+		end
+		for _, obj in ipairs(character:GetDescendants()) do
+			if obj:IsA("Motor6D") then
+				local cloneJoint = cloneJoints[getJointPath(character, obj)]
+				if cloneJoint then
+					cloneJoint.Transform = obj.Transform
+					cloneJoint.C0 = obj.C0
+					cloneJoint.C1 = obj.C1
+				end
+			end
+		end
+		-- Keep visible character part appearance in step with live gear/effects.
+		for _, obj in ipairs(character:GetDescendants()) do
+			if obj:IsA("BasePart") then
+				local clonePart = previewModel:FindFirstChild(obj.Name, true)
+				if clonePart and clonePart:IsA("BasePart") then
+					clonePart.Transparency = obj.Transparency
+					clonePart.Color = obj.Color
+					clonePart.Material = obj.Material
+				end
+			end
+		end
+	end
+	player.CharacterAdded:Connect(function(character)
+		character.DescendantAdded:Connect(function(descendant)
+			if descendant:IsA("Accessory") or descendant:IsA("Model") or descendant.Name:match("^SPTS_.*_AURA$") then
+				task.delay(0.35, function() if character == player.Character then refreshAvatarPreview() end end)
+			end
+		end)
+	end)
+	if player.Character then
+		player.Character.DescendantAdded:Connect(function(descendant)
+			if descendant:IsA("Accessory") or descendant.Name:match("^SPTS_.*_AURA$") then
+				task.delay(0.35, function() if player.Character then refreshAvatarPreview() end end)
+			end
+		end)
+	end
 	task.spawn(function()
 		local angle = 0
 		while gui.Parent and isCurrent() do
 			if previewModel and previewModel.Parent and previewBasePivot then
+				syncLiveCharacterPose()
 				angle = (angle + math.rad(1.1)) % (math.pi * 2)
 				local pivot = previewBasePivot
 				local center = pivot.Position
