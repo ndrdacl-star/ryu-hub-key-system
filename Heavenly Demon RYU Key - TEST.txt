@@ -14152,6 +14152,7 @@ do
 				end)
 			end
 		)
+		end -- end Auto Invisible local scope
 
 		local tpConn
 		makeToggleRow(settingsPage, 26, "⚡", "Limitless Teleport",
@@ -14179,7 +14180,6 @@ do
 				pushLog("Limitless Teleport: " .. (val and "ON (press V)" or "OFF"))
 			end
 		)
-		end -- end Auto Invisible local scope
 	end
 end
 
