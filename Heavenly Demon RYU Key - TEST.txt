@@ -4300,6 +4300,7 @@ local NAV_ITEMS = {
 	{ Key = "Stat Farming",   Label = "Stat Farming",   Sub = "Train stats, movement, jump and view gain estimators" },
 	{ Key = "NPC Farming",    Label = "NPC Farming",    Sub = "Select NPC targets, bring NPCs and use combat skills" },
 	{ Key = "Quest Farming",  Label = "Quest Farming",  Sub = "Automate Sath quests and recover stalled quest farming" },
+	{ Key = "AFK Farm",       Label = "AFK Farm",       Sub = "Configure AFK goals, priorities and reward targets" },
 	{ Key = "Shop",           Label = "Shop",           Sub = "Demon shard packs and shop controls" },
 	{ Key = "Wiki",           Label = "Wiki",           Sub = "Skills, NPCs, training areas and progression guide" },
 	{ Key = "Logs",           Label = "Logs",           Sub = "Recent actions and troubleshooting messages" },
@@ -5169,48 +5170,20 @@ do
 		}
 		local stats = { "FS", "BT", "PSY", "MS", "JF" }
 		local amounts = { 1, 3, 9 }
+		-- AFK settings now live inside the main AFK Farm navigation page.
 		local panel = makeInstance("Frame", {
-			Name = "AFKFarmSettings", AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 430),
-			BackgroundColor3 = Color3.fromRGB(13, 13, 16), BorderSizePixel = 0,
-			Visible = false, Active = true, ZIndex = 9030,
-		}, gui)
+			Name = "AFKFarmSettings", Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.new(1, 0, 0, 460),
+			BackgroundColor3 = Color3.fromRGB(13, 13, 16), BackgroundTransparency = 1,
+			BorderSizePixel = 0, Visible = true, Active = true, ZIndex = 6,
+		}, pages["AFK Farm"])
 		round(panel, 14); border(panel, C.accent, 1.5, 0.05)
-		local scale = makeInstance("UIScale", { Scale = 1 }, panel)
-		local function fit()
-			local cam = workspace.CurrentCamera
-			local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-			scale.Scale = math.clamp(math.min((vp.X - 20) / 360, (vp.Y - 20) / 430), 0.55, 1)
-		end
-		fit()
-		if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit) end
-		local head = makeInstance("TextButton", {
-			Size = UDim2.new(1, -52, 0, 38), Position = UDim2.fromOffset(12, 4),
-			BackgroundTransparency = 1, Text = "AFK FARM SETTINGS",
+		makeInstance("TextLabel", {
+			Size = UDim2.new(1, -24, 0, 28), Position = UDim2.fromOffset(12, 4),
+			BackgroundTransparency = 1, Text = "AFK FARM  /  CONFIGURATION",
 			TextColor3 = C.accent, TextSize = 13, Font = Enum.Font.GothamBlack,
-			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9031,
+			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 7,
 		}, panel)
-		local close = makeInstance("TextButton", {
-			Position = UDim2.new(1, -38, 0, 8), Size = UDim2.fromOffset(28, 26),
-			BackgroundColor3 = Color3.fromRGB(48, 35, 40), Text = "X",
-			TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold, ZIndex = 9032,
-		}, panel)
-		round(close, 6)
-		close.MouseButton1Click:Connect(function() panel.Visible = false end)
-		local dragging, dragStart, panelStart = false, nil, nil
-		head.Active = true
-		head.InputBegan:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				dragging, dragStart, panelStart = true, input.Position, panel.Position
-				input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
-			end
-		end)
-		UserInputService.InputChanged:Connect(function(input)
-			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-				local delta = input.Position - dragStart
-				panel.Position = UDim2.new(panelStart.X.Scale, panelStart.X.Offset + delta.X, panelStart.Y.Scale, panelStart.Y.Offset + delta.Y)
-			end
-		end)
 		local function rowButton(y, label, getter, setter)
 			local b = makeInstance("TextButton", {
 				Position = UDim2.fromOffset(12, y), Size = UDim2.new(1, -24, 0, 30),
@@ -5298,24 +5271,10 @@ do
 			Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 9031,
 		}, panel)
-		local openSettings = makeInstance("TextButton", {
-			Name = "AFKSettingsOpen", AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -12, 0, 96), Size = UDim2.fromOffset(154, 32),
-			BackgroundColor3 = Color3.fromRGB(13, 13, 16), Text = "AFK FARM SETTINGS",
-			TextColor3 = C.accent, TextSize = 9, Font = Enum.Font.GothamBlack,
-			Visible = false, ZIndex = 9022,
-		}, gui)
-		round(openSettings, 8); border(openSettings, C.accent, 1.1, 0.05)
-		openSettings.MouseButton1Click:Connect(function() panel.Visible = not panel.Visible end)
-		local function syncSettingsVisibility()
-			openSettings.Visible = afkState.enabled
-			if not afkState.enabled then panel.Visible = false end
-		end
-		afkState.openSettings = function() panel.Visible = true end
-		local oldSetAfkMode = setAfkMode
-		setAfkMode = function(enabled)
-			oldSetAfkMode(enabled)
-			syncSettingsVisibility()
+		-- Kept as an API for compatibility; settings are always available on the AFK Farm page.
+		afkState.openSettings = function()
+			switchPage("AFK Farm")
+			panel.Visible = true
 		end
 	end
 
