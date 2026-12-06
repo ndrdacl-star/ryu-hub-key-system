@@ -204,6 +204,7 @@ local CONFIG = {
 	NPC_SCAN_INTERVAL     = 0.35,
 	NPC_CACHE_REFRESH     = 1.75,
 	NPC_TWEEN_SPEED       = 65, -- studs per second; adjustable in NPC Farming
+	NPC_INSTANT_TP        = false, -- direct NPC travel; does not affect stat travel
 
 	-- Bring NPC settings
 	BRING_NPC_ENABLED     = false,
@@ -1961,10 +1962,15 @@ local function getSelectedStatOption()
 	return CONFIG.STAT_OPTIONS[selectedStatIndex] or CONFIG.STAT_OPTIONS[1]
 end
 
-local function teleportOnceToPosition(pos)
+local function teleportOnceToPosition(pos, instant)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if not (char and hrp and pos) then return end
+	if instant then
+		if char.Parent then char:PivotTo(CFrame.new(pos) * hrp.CFrame.Rotation) end
+		lastGrindPosition = pos
+		return
+	end
 	local dist = (hrp.Position - pos).Magnitude
 	if dist > 8 then
 		-- noclip only while moving, then restore collisions
@@ -2704,7 +2710,7 @@ do
 			local hrp = char:WaitForChild("HumanoidRootPart", 8)
 			local function wanted()
 				if target.Kind == "npc" then
-					return npcFarmEnabled and CONFIG.FLY_TO_NPC and not DT.enabled and getSelectedNpcSpot() == target.Ref
+					return npcFarmEnabled and CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and not DT.enabled and getSelectedNpcSpot() == target.Ref
 				end
 				return statFarmEnabled and CONFIG.FLY_TO_STAT and not DT.enabled
 					and (npcWasOn or not npcFarmEnabled) and getSelectedStatOption() == target.Ref
@@ -2933,7 +2939,7 @@ do
 				else
 					-- flying keeps failing: do not leave the farm stopped, teleport back to the area
 					pushLog("Fly: could not fly to " .. target.SpotName .. ", teleporting instead")
-					teleportOnceToPosition(target.Position)
+					teleportOnceToPosition(target.Position, target.Kind == "npc" and CONFIG.NPC_INSTANT_TP)
 					task.wait(0.5)
 					finish(target.Position)
 					finished = true
@@ -3017,7 +3023,7 @@ do
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			local busy = activeChar == char and activeAlive and activeAlive()
 			if hum and hum.Health > 0 and not busy and not DT.enabled then
-				if npcFarmEnabled and CONFIG.FLY_TO_NPC and not QUEST_API.npcReady then
+				if npcFarmEnabled and CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and not QUEST_API.npcReady then
 					QUEST_API.flyToNpc(true)
 				elseif statFarmEnabled and not npcFarmEnabled and CONFIG.FLY_TO_STAT and not QUEST_API.statReady then
 					QUEST_API.flyToStat()
@@ -3145,7 +3151,7 @@ local function returnToSpot(info)
 	suppressSampleUntil = os.clock() + (info.Long and 14 or 6)
 
 	-- NPC farm: wait a random 5-15s after dying, then fly back (not a teleport)
-	if npcFarmEnabled and CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+	if npcFarmEnabled and CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 		QUEST_API.npcReady = false
 		QUEST_API.flyToNpc(not info.Long)
 		return
@@ -4443,7 +4449,7 @@ makeActionRow(
 		if npcFarmEnabled then
 			local spot = getSelectedNpcSpot()
 			local pos = spot.Position + CONFIG.SPOT_OFFSET
-			teleportOnceToPosition(pos)
+			teleportOnceToPosition(pos, CONFIG.NPC_INSTANT_TP)
 			recordGrindState(pos, spot.Name, nil)
 			pushLog("Re-TP to NPC spot: " .. spot.Name)
 		else
@@ -5188,12 +5194,12 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 		if npcFarmEnabled then
 			local pos = spot.Position + CONFIG.SPOT_OFFSET
 			recordGrindState(pos, spot.Name, nil)
-			if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+			if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 				QUEST_API.npcReady = false
 				npcTargetStatus.Text = "Target: " .. spot.Name .. " (Flying...)"
 				QUEST_API.flyToNpc(false)
 			else
-				teleportOnceToPosition(pos)
+				teleportOnceToPosition(pos, CONFIG.NPC_INSTANT_TP)
 			end
 		end
 		pushLog("NPC Spot 1 -> " .. spot.Name)
@@ -5202,7 +5208,7 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 
 local _, setMultiNpc = makeToggleRow(
 	farmPage, 3, "⇄", "Multi NPC Farm (Max 3)",
-	"Tweens between up to three selected NPC areas, farming each before moving on.",
+	"Moves between up to three selected NPC areas, farming each before moving on.",
 	false,
 	function(on)
 		multiNpcState.enabled = on == true
@@ -5214,14 +5220,14 @@ local _, setMultiNpc = makeToggleRow(
 		if npcFarmEnabled then
 			local spot = getSelectedNpcSpot()
 			if multiNpcState.enabled then
-				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET)
+				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
 				QUEST_API.npcReady = true
 				if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
-			elseif CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+			elseif CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 				QUEST_API.npcReady = false
 				QUEST_API.flyToNpc(false)
 			else
-				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET)
+				teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
 				QUEST_API.npcReady = true
 			end
 		end
@@ -5244,7 +5250,7 @@ local function setMultiNpcSelection(slot, idx, spot)
 	cachedTargetModel, cachedTargetPart = nil, nil
 	lastNpcScanTime = 0
 	if npcFarmEnabled and multiNpcState.enabled and multiNpcState.slot == slot then
-		teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET)
+		teleportOnceToPosition(spot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
 		QUEST_API.npcReady = true
 		if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 	end
@@ -5262,11 +5268,41 @@ local _, setNpcSlot3 = makeSearchDropdownRow(
 	function(idx, spot) setMultiNpcSelection(3, idx, spot) end
 )
 
+-- Direct NPC travel option. When enabled, NPC trips skip tweening and flight.
+makeToggleRow(
+	farmPage, 6, "⚡", "Instant NPC TP",
+	"Directly moves to the selected NPC stop instead of tweening or flying.",
+	CONFIG.NPC_INSTANT_TP,
+	function(on)
+		CONFIG.NPC_INSTANT_TP = on == true
+		if npcFarmEnabled then
+			local spot = getSelectedNpcSpot()
+			local pos = spot.Position + CONFIG.SPOT_OFFSET
+			if CONFIG.NPC_INSTANT_TP then
+				teleportOnceToPosition(pos, true)
+				QUEST_API.npcReady = true
+				if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
+			elseif multiNpcState.enabled then
+				teleportOnceToPosition(pos)
+				QUEST_API.npcReady = true
+				if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
+			elseif CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+				QUEST_API.npcReady = false
+				QUEST_API.flyToNpc(false)
+			else
+				teleportOnceToPosition(pos)
+				QUEST_API.npcReady = true
+			end
+		end
+		pushLog("Instant NPC TP: " .. (CONFIG.NPC_INSTANT_TP and "ON" or "OFF"))
+	end
+)
+
 -- Adjustable NPC travel pace. Slider is isolated to avoid increasing main-chunk locals.
 do
 	local minSpeed, maxSpeed = 20, 500
 	local row = makeInstance("Frame", {
-		LayoutOrder = 6,
+		LayoutOrder = 7,
 		Size = UDim2.new(1, 0, 0, 76),
 		BackgroundColor3 = C.card,
 		BackgroundTransparency = 0.25,
@@ -5433,16 +5469,16 @@ QUEST_API.setNpcFarm = function(on)
 		local pos = spot.Position + CONFIG.SPOT_OFFSET
 		recordGrindState(pos, spot.Name, nil)
 		if multiNpcState.enabled then
-			teleportOnceToPosition(pos)
+			teleportOnceToPosition(pos, CONFIG.NPC_INSTANT_TP)
 			QUEST_API.npcReady = true
 			if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 			npcTargetStatus.Text = "Target: " .. spot.Name .. " (Scanning)"
-		elseif CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+		elseif CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 			QUEST_API.npcReady = false
 			npcTargetStatus.Text = "Target: " .. spot.Name .. " (Flying...)"
 			QUEST_API.flyToNpc(false)
 		else
-			teleportOnceToPosition(pos)
+			teleportOnceToPosition(pos, CONFIG.NPC_INSTANT_TP)
 			QUEST_API.npcReady = true
 			if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, spot.Name) end
 			npcTargetStatus.Text = "Target: " .. spot.Name .. " (Scanning)"
@@ -5477,11 +5513,11 @@ QUEST_API.selectNpc = function(name)
 				if npcFarmEnabled then
 					local pos = spot.Position + CONFIG.SPOT_OFFSET
 					recordGrindState(pos, spot.Name, nil)
-					if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+					if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 						QUEST_API.npcReady = false
 						QUEST_API.flyToNpc(false)
 					else
-						teleportOnceToPosition(pos)
+						teleportOnceToPosition(pos, CONFIG.NPC_INSTANT_TP)
 					end
 				end
 				npcTargetStatus.Text = "Target: " .. spot.Name .. (npcFarmEnabled and " (Scanning)" or " (Idle)")
@@ -10552,7 +10588,7 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 	end
 
 	if not npcFarmEnabled then return end
-	if CONFIG.FLY_TO_NPC and not QUEST_API.npcReady then return end -- still flying / waiting after a death
+	if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and not QUEST_API.npcReady then return end -- still flying / waiting after a death
 
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -10597,7 +10633,7 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 					npcTargetStatus.Text = "Moving to: " .. nextSpot.Name
 					task.defer(function()
 						if npcFarmEnabled and multiNpcState.enabled and selectedNpcIndex == nextIdx then
-							teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET)
+							teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
 							QUEST_API.npcReady = true
 							if QUEST_API.lockNpcAim then pcall(QUEST_API.lockNpcAim, nextSpot.Name) end
 						end
