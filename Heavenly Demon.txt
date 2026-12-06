@@ -359,7 +359,7 @@ local function runKeyGate()
 	local window = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(380, 306),
+		Size = UDim2.fromOffset(380, 340),
 		BackgroundColor3 = C.bg,
 		BorderSizePixel = 0,
 		Active = true,
@@ -372,7 +372,7 @@ local function runKeyGate()
 	if camera then
 		local view = camera.ViewportSize
 		if view.X > 0 and view.Y > 0 then
-			make("UIScale", { Scale = math.min(1, (view.X - 20) / 380, (view.Y - 20) / 306) }, window)
+			make("UIScale", { Scale = math.min(1, (view.X - 20) / 380, (view.Y - 20) / 340) }, window)
 		end
 	end
 
@@ -427,7 +427,7 @@ local function runKeyGate()
 
 	local function button(text, xScale, xOffset, color)
 		local btn = make("TextButton", {
-			Position = UDim2.new(xScale, xOffset, 0, 126),
+			Position = UDim2.new(xScale, xOffset, 0, 154),
 			Size = UDim2.new(0.5, -25, 0, 36),
 			BackgroundColor3 = color,
 			BorderSizePixel = 0,
@@ -442,19 +442,34 @@ local function runKeyGate()
 		return btn
 	end
 
+	local selectedProvider = "workink"
+	local providerLabel = label("KEY PROVIDER", 110, 16, 9, C.sub, Enum.Font.GothamBlack)
+	providerLabel.TextXAlignment = Enum.TextXAlignment.Left
+	local workinkBtn = make("TextButton", { Position = UDim2.fromOffset(20, 128), Size = UDim2.new(0.5, -25, 0, 22), BackgroundColor3 = C.btnActive, BorderSizePixel = 0, Text = "Work.ink", TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBlack }, window)
+	corner(workinkBtn, 6)
+	local linkvertiseBtn = make("TextButton", { Position = UDim2.new(0.5, 5, 0, 128), Size = UDim2.new(0.5, -25, 0, 22), BackgroundColor3 = C.btnIdle, BorderSizePixel = 0, Text = "Linkvertise", TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBlack }, window)
+	corner(linkvertiseBtn, 6)
+	local function selectProvider(value)
+		selectedProvider = value
+		workinkBtn.BackgroundColor3 = value == "workink" and C.btnActive or C.btnIdle
+		linkvertiseBtn.BackgroundColor3 = value == "linkvertise" and C.btnActive or C.btnIdle
+	end
+	workinkBtn.MouseButton1Click:Connect(function() selectProvider("workink") end)
+	linkvertiseBtn.MouseButton1Click:Connect(function() selectProvider("linkvertise") end)
+
 	local getBtn = button("Get Key", 0, 20, C.btnIdle)
 	local verifyBtn = button("Verify", 0.5, 5, C.btnActive)
 
 	-- Shows the key link so it can be copied by hand if the clipboard is unavailable
-	local linkBox = textBox(172, 28, "")
+	local linkBox = textBox(200, 28, "")
 	linkBox.TextEditable = false
 	linkBox.TextSize = 11
 	linkBox.Visible = false
 
-	local statusLbl = label("Press Get Key, or enter your key and press Verify.", 208, 52, 11, C.sub, Enum.Font.GothamBold)
+	local statusLbl = label("Choose a provider, press Get Key, and complete the link.", 236, 44, 11, C.sub, Enum.Font.GothamBold)
 
 	local track = make("Frame", {
-		Position = UDim2.fromOffset(20, 268),
+		Position = UDim2.fromOffset(20, 296),
 		Size = UDim2.new(1, -40, 0, 4),
 		BackgroundColor3 = C.pillOff,
 		BorderSizePixel = 0,
@@ -469,7 +484,7 @@ local function runKeyGate()
 	}, track)
 	corner(bar, 2)
 
-	label("Free keys work once and last 24 hours. Permanent keys never expire.", 280, 16, 9, C.sub, Enum.Font.Gotham)
+	label("Free keys work once and last 24 hours. Permanent keys never expire.", 310, 16, 9, C.sub, Enum.Font.Gotham)
 
 	local closeBtn = make("TextButton", {
 		AnchorPoint = Vector2.new(1, 0),
@@ -599,7 +614,7 @@ local function runKeyGate()
 	local function getKey()
 		runAction(function()
 			setStatus("Generating your key link...")
-			local code, data, err = post("/issue", "{}")
+			local code, data, err = post("/issue", HttpService:JSONEncode({ provider = selectedProvider }))
 			if not alive() then return end
 			if err then
 				setStatus(err, COLOR_ERROR)
@@ -610,7 +625,7 @@ local function runKeyGate()
 				return
 			end
 			local url = data.pasteUrl
-			if type(url) ~= "string" or not (string.match(url, "^https://pastebin%.com/[%w/]+$") or string.match(url, "^https://work%.ink/[%w/_%-]+$")) then
+			if type(url) ~= "string" or not (string.match(url, "^https://pastebin%.com/[%w/]+$") or string.match(url, "^https://work%.ink/[%w/_%-]+$") or string.match(url, "^https://link%-target%.net/[%w/_%-]+$")) then
 				setStatus("The key server did not return a valid key link.", COLOR_ERROR)
 				return
 			end
@@ -618,9 +633,9 @@ local function runKeyGate()
 			linkBox.Visible = true
 			local copied = type(clipboard) == "function" and pcall(clipboard, url)
 			if copied then
-				setStatus("Link copied! Open it in your browser, finish the steps, then enter your key above.", COLOR_OK)
+				setStatus("Link copied! Complete it in your browser, copy your key, then enter it above.", COLOR_OK)
 			else
-				setStatus("Copy the link above into your browser to get your key.", COLOR_OK)
+				setStatus("Open the link above in your browser, complete it, then enter your key.", COLOR_OK)
 			end
 		end)
 	end
