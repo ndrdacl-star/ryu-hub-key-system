@@ -9471,7 +9471,8 @@ do
 	local KIND_EMOJI = { Wings = "🦇", Presence = "✨" }
 	local shopPage = pages["Shop"]
 
-	-- Walk to the live Shop Keeper NPC using Roblox pathfinding; purchases remain manual.
+	-- Walk to the configured Shop Keeper position using normal Roblox pathfinding.
+	local SHOP_KEEPER_POSITION = Vector3.new(119, 271, 884)
 	local shopTravelToken = 0
 	local shopTravelFrame = makeInstance("Frame", {
 		LayoutOrder = -4, Size = UDim2.new(1, 0, 0, 66),
@@ -9481,7 +9482,7 @@ do
 	border(shopTravelFrame)
 	local shopTravelStatus = makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(10, 5), Size = UDim2.new(1, -20, 0, 20),
-		BackgroundTransparency = 1, Text = "Shop Keeper: not located",
+		BackgroundTransparency = 1, Text = "Shop Keeper: ready",
 		TextColor3 = C.sub, TextSize = 10, Font = Enum.Font.Gotham,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, shopTravelFrame)
@@ -9495,24 +9496,6 @@ do
 	border(shopTravelButton)
 	applyButtonHover(shopTravelButton)
 
-	local function findShopKeeperRoot()
-		for _, obj in ipairs(workspace:GetDescendants()) do
-			if obj:IsA("Model") then
-				local name = string.lower(obj.Name)
-				if string.find(name, "shop", 1, true) and string.find(name, "keeper", 1, true) then
-					local root = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart
-					if not root then
-						for _, part in ipairs(obj:GetDescendants()) do
-							if part:IsA("BasePart") then root = part break end
-						end
-					end
-					if root and root:IsA("BasePart") then return obj, root end
-				end
-			end
-		end
-		return nil, nil
-	end
-
 	shopTravelButton.MouseButton1Click:Connect(function()
 		shopTravelToken += 1
 		local myToken = shopTravelToken
@@ -9524,17 +9507,10 @@ do
 			return
 		end
 
-		local shopModel, shopRoot = findShopKeeperRoot()
-		if not (shopModel and shopRoot) then
-			shopTravelStatus.Text = "Shop Keeper not found in the current map"
-			pushLog("Go to Shop: Shop Keeper NPC was not found")
-			return
-		end
-
 		shopTravelStatus.Text = "Walking to Shop Keeper..."
-		pushLog("Go to Shop: following a normal path to Shop Keeper")
+		pushLog("Go to Shop: pathfinding to saved shop position")
 		task.spawn(function()
-			local target = shopRoot.Position + shopRoot.CFrame.LookVector * 5
+			local target = SHOP_KEEPER_POSITION
 			local path = PathfindingService:CreatePath({
 				AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 4,
 			})
@@ -9547,9 +9523,8 @@ do
 			end
 
 			for _, waypoint in ipairs(path:GetWaypoints()) do
-				if myToken ~= shopTravelToken or not character.Parent or not shopModel.Parent
-					or not hrp.Parent or humanoid.Health <= 0 then return end
-				if (hrp.Position - shopRoot.Position).Magnitude <= 11 then break end
+				if myToken ~= shopTravelToken or not character.Parent or not hrp.Parent or humanoid.Health <= 0 then return end
+				if (hrp.Position - target).Magnitude <= 8 then break end
 				if waypoint.Action == Enum.PathWaypointAction.Jump then humanoid.Jump = true end
 
 				local reached = false
@@ -9576,8 +9551,7 @@ do
 			end
 
 			if myToken == shopTravelToken and hrp.Parent then
-				local distance = (hrp.Position - shopRoot.Position).Magnitude
-				if distance <= 12 then
+				if (hrp.Position - target).Magnitude <= 10 then
 					shopTravelStatus.Text = "Near Shop Keeper — purchase manually"
 					pushLog("Go to Shop: nearby; use the game's purchase prompt")
 				else
