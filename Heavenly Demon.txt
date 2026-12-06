@@ -4609,7 +4609,6 @@ do
 		end
 	end)
 end
-end
 
 --// MAIN OVERVIEW + LIVE ACTIVITY WINDOW
 local function buildMainOverview()
