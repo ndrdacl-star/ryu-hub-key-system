@@ -208,6 +208,8 @@ local CONFIG = {
 	NPC_INSTANT_TP        = false,
 	NPC_SCAN_INTERVAL     = 0.35,
 	NPC_CACHE_REFRESH     = 1.75,
+	NPC_COMBAT_MIN_RANGE  = 38,
+	NPC_COMBAT_MAX_RANGE  = 58,
 
 	-- Bring NPC settings
 	BRING_NPC_ENABLED     = false,
@@ -2786,6 +2788,37 @@ do
 
 			local finished, oldCamType = false, nil
 			local noclipConn, noclipOriginal = nil, {}
+			local function chooseNpcFarmPoint(center)
+				if target.Kind ~= "npc" then return center end
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				params.FilterDescendantsInstances = { char }
+				params.RespectCanCollide = true
+				local overlap = OverlapParams.new()
+				overlap.FilterType = Enum.RaycastFilterType.Exclude
+				overlap.FilterDescendantsInstances = { char }
+				local best, bestScore = nil, -math.huge
+				local startAngle = rng:NextNumber(0, math.pi * 2)
+				for i = 0, 23 do
+					local angle = startAngle + (math.pi * 2 * i / 24)
+					local radius = rng:NextNumber(CONFIG.NPC_COMBAT_MIN_RANGE, CONFIG.NPC_COMBAT_MAX_RANGE)
+					local probe = center + Vector3.new(math.cos(angle) * radius, 12, math.sin(angle) * radius)
+					local floorHit = workspace:Raycast(probe, Vector3.new(0, -48, 0), params)
+					if floorHit and floorHit.Normal.Y > 0.65 then
+						local candidate = floorHit.Position + Vector3.new(0, 3.2, 0)
+						local occupied = workspace:GetPartBoundsInBox(CFrame.new(candidate), Vector3.new(4, 5.5, 4), overlap)
+						if #occupied == 0 then
+							local cover = 0
+						for _, side in ipairs({ Vector3.new(1,0,0), Vector3.new(-1,0,0), Vector3.new(0,0,1), Vector3.new(0,0,-1) }) do
+								if workspace:Raycast(candidate, side * 7, params) then cover += 1 end
+							end
+							local score = cover * 10 - math.abs(radius - 48) + rng:NextNumber(0, 1)
+							if score > bestScore then best, bestScore = candidate, score end
+						end
+					end
+				end
+				return best or (center + Vector3.new(0, 4, 0))
+			end
 			local function startTravelNoclip()
 				if noclipConn then return end
 				for _, part in ipairs(char:GetDescendants()) do
@@ -2831,12 +2864,12 @@ do
 				local isBT = target.Category == "BT"
 				local door = isBT and CONFIG.FLY_DOOR_SPOTS[target.SpotName] == true
 				local known = door and getPath(target.SpotName) or nil
-				local finalSpot = target.Position
-				-- 1B / 100B / 10T BT: fly to the spot outside the door, tween in to the selected area, then unfly.
-				-- Other BT areas: fly just above the spot, drop down and walk the rest.
-				local approach = door and CONFIG.BT_FLY_POINT or target.Position
-				local HOVER = Vector3.new(0, 5, 0) -- stop a few studs above the spot: flight stays detectable, we drop onto it
-				local flyGoal = door and (approach + HOVER) or (isBT and (approach + Vector3.new(0, 20, 0)) or (target.Position + HOVER))
+				local keepNpcFlight = target.Kind == "npc" and target.Name ~= "Rogue" and target.Name ~= "Slayer"
+				local finalSpot = target.Kind == "npc" and chooseNpcFarmPoint(target.Position) or target.Position
+				-- BT door routes keep their existing entrance handling. NPC farms use a newly scanned stand-off point.
+				local approach = door and CONFIG.BT_FLY_POINT or finalSpot
+				local HOVER = Vector3.new(0, 5, 0)
+				local flyGoal = door and (approach + HOVER) or (isBT and (approach + Vector3.new(0, 20, 0)) or (finalSpot + HOVER))
 
 				-- door areas: if we already stand on the walk route (inside), skip flying and walk the remaining steps
 				local steps = door and CONFIG.BT_WALK_ROUTE[target.SpotName] or nil
@@ -2912,10 +2945,14 @@ do
 
 				-- unfly: toggle flight off until the game really stopped flying, then wait until we stand on the ground
 				releaseKeys()
-				status("landing")
-				if not unfly(hum, hrp, alive) then
-					if alive() then pushLog("Fly: could not stop flying") end
-					return
+				if not keepNpcFlight then
+					status("landing")
+					if not unfly(hum, hrp, alive) then
+						if alive() then pushLog("Fly: could not stop flying") end
+						return
+					end
+				else
+					status("holding safe position in flight")
 				end
 				stopTravelNoclip()
 
@@ -2971,11 +3008,15 @@ do
 					retry = true
 				else
 					-- flying keeps failing: do not leave the farm stopped, teleport back to the area
-					pushLog("Fly: could not fly to " .. target.SpotName .. ", teleporting instead")
-					teleportOnceToPosition(target.Position)
-					task.wait(0.5)
-					finish(target.Position)
-					finished = true
+					if target.Kind == "npc" then
+						pushLog("Fly: could not find a safe NPC position for " .. target.SpotName .. "; leaving travel stopped rather than teleporting through obstacles")
+					else
+						pushLog("Fly: could not fly to " .. target.SpotName .. ", teleporting instead")
+						teleportOnceToPosition(target.Position)
+						task.wait(0.5)
+						finish(target.Position)
+						finished = true
+					end
 				end
 			elseif not finished and mine == serial and target.Kind == "stat" and not statFarmEnabled and DT.statLbl then
 				DT.statLbl.Text = target.Name .. " (OFF)"
@@ -15922,8 +15963,11 @@ task.spawn(function()
 				local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
 				local targetHum = targetModel and targetModel:FindFirstChildOfClass("Humanoid")
 				if targetModel and targetPart and targetHum and targetHum.Health > 0 then
-					lastFire = os.clock()
-					fireSpherePunch(targetPart.Position)
+					local distance = (targetPart.Position - hrp.Position).Magnitude
+					if distance >= CONFIG.NPC_COMBAT_MIN_RANGE and distance <= CONFIG.NPC_COMBAT_MAX_RANGE then
+						lastFire = os.clock()
+						fireSpherePunch(targetPart.Position)
+					end
 				end
 			end
 		end
