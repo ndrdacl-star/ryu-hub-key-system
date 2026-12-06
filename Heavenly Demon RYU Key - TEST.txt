@@ -3872,6 +3872,7 @@ local win = makeInstance("Frame", {
 	Position = UDim2.fromScale(0.5, 0.5),
 	Size = UDim2.fromOffset(CONFIG.DEFAULT_W, CONFIG.DEFAULT_H),
 	BackgroundColor3 = C.bg,
+	BackgroundTransparency = CONFIG.BACKGROUND_IMAGE ~= "" and 1 or 0,
 	BorderSizePixel = 0,
 	Active = true,
 	ClipsDescendants = true,
@@ -3994,7 +3995,7 @@ if CONFIG.BACKGROUND_IMAGE ~= "" then
 		Image = CONFIG.BACKGROUND_IMAGE,
 		ImageTransparency = 0,
 		ScaleType = Enum.ScaleType.Crop,
-		ZIndex = 0,
+		ZIndex = 1,
 	}, win)
 
 	makeInstance("Frame", {
@@ -5173,7 +5174,7 @@ do
 	afkToggle.MouseButton1Click:Connect(function()
 		setAfkMode(false)
 		local switch = pages["Main"] and pages["Main"]:FindFirstChild("AFKModeToggle")
-		if switch then switch.Text = "🌙   AFK BLACK SCREEN: OFF" end
+		if switch then switch.Text = "AFK: OFF" end
 	end)
 
 	afkState.setEnabled = setAfkMode
@@ -5188,25 +5189,25 @@ do
 	-- Keeping this control explicit prevents it disappearing if a shared row callback fails.
 	local afkModeButton = makeInstance("TextButton", {
 		Name = "AFKModeToggle",
-		LayoutOrder = 0,
-		Size = UDim2.new(1, 0, 0, 42),
-		Position = UDim2.new(0, 0, 0, 0),
-		ZIndex = 8,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -104, 0.5, 0),
+		Size = UDim2.fromOffset(92, 27),
+		ZIndex = 12,
 		BackgroundColor3 = Color3.fromRGB(45, 18, 24),
 		BackgroundTransparency = 0.08,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
-		Text = "🌙   AFK BLACK SCREEN: OFF",
+		Text = "AFK: OFF",
 		TextColor3 = Color3.fromRGB(255, 244, 232),
 		TextSize = 11,
 		Font = Enum.Font.GothamBlack,
 		TextXAlignment = Enum.TextXAlignment.Center,
-	}, pages["Main"])
+	}, topBar)
 	round(afkModeButton, 10)
 	border(afkModeButton, C.accent, 1.4, 0.05)
 	afkModeButton.MouseButton1Click:Connect(function()
 		setAfkMode(not afkState.enabled)
-		afkModeButton.Text = afkState.enabled and "🌙   AFK BLACK SCREEN: ON" or "🌙   AFK BLACK SCREEN: OFF"
+		afkModeButton.Text = afkState.enabled and "AFK: ON" or "AFK: OFF"
 	end)
 
 	task.spawn(function()
