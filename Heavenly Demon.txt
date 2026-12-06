@@ -2590,12 +2590,9 @@ do
 			if not (camDir and cameraFocus and hrp.Parent) then return end
 			activeCam.CameraType = Enum.CameraType.Scriptable
 			activeCam.CameraSubject = nil
-			local toFocus = cameraFocus - hrp.Position
-			local flatFocus = Vector3.new(toFocus.X, 0, toFocus.Z)
-			local backDir = flatFocus.Magnitude > 0.05 and flatFocus.Unit or -camDir
-			-- Hard destination lock: keep the camera behind the character on the target-facing side
-			-- and point its centre at the exact active destination every rendered frame.
-			local pos = hrp.Position - backDir * 16 + Vector3.new(0, 3, 0)
+			-- Preserve the original flight-camera follow angle: stay behind the current
+			-- flight heading while keeping the view aimed at the selected area.
+			local pos = hrp.Position - camDir * 16 + Vector3.new(0, 3, 0)
 			activeCam.CFrame = CFrame.lookAt(pos, cameraFocus)
 		end)
 	end
