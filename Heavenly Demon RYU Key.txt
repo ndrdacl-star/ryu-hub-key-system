@@ -9896,6 +9896,9 @@ resetFakeBtn.MouseButton1Click:Connect(function()
 	pushLog("Fake Name reset")
 end)
 end -- fake username controls
+end -- release fake username locals
+
+do -- copy-character and spectate controls
 
 local function getServerPlayerOptions()
 	local list = {}
