@@ -701,6 +701,9 @@ end
 end
 
 local npcFarmEnabled = false
+local function isNpcFarmActive()
+	return npcFarmEnabled or (CONFIG._RYU_MULTI_NPC_STATE and CONFIG._RYU_MULTI_NPC_STATE.enabled == true)
+end
 local bringNpcActive = CONFIG.BRING_NPC_ENABLED
 local bringOnlySelected = CONFIG.BRING_ONLY_SELECTED
 local spherePunchActive = CONFIG.SPHERE_PUNCH_ENABLED
@@ -3060,7 +3063,7 @@ do
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			local busy = activeChar == char and activeAlive and activeAlive()
 			if hum and hum.Health > 0 and not busy and not DT.enabled then
-				if npcFarmEnabled and CONFIG.FLY_TO_NPC and not QUEST_API.npcReady then
+				if isNpcFarmActive() and CONFIG.FLY_TO_NPC and not QUEST_API.npcReady then
 					QUEST_API.flyToNpc(true)
 				elseif statFarmEnabled and not npcFarmEnabled and CONFIG.FLY_TO_STAT and not QUEST_API.statReady then
 					QUEST_API.flyToStat()
@@ -3188,7 +3191,7 @@ local function returnToSpot(info)
 	suppressSampleUntil = os.clock() + (info.Long and 14 or 6)
 
 	-- NPC farm: wait a random 5-15s after dying, then fly back (not a teleport)
-	if npcFarmEnabled and CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
+	if isNpcFarmActive() and CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 		QUEST_API.npcReady = false
 		QUEST_API.flyToNpc(not info.Long)
 		return
@@ -3290,7 +3293,7 @@ local function hookCharacterDeath(char)
 			end
 		else
 			deathPos = getPositionBeforeDeath()
-			if npcFarmEnabled then
+			if isNpcFarmActive() then
 				label = getSelectedNpcSpot().Name
 			end
 		end
@@ -3349,7 +3352,7 @@ player.CharacterAdded:Connect(function(char)
 
 	local info = pendingRespawnReturn
 	pendingRespawnReturn = nil
-	if not info and not DT.enabled and (statFarmEnabled or npcFarmEnabled) then
+	if not info and not DT.enabled and (statFarmEnabled or isNpcFarmActive()) then
 		-- the death handler did not save a return (setting off / missed): build it from the selected farm
 		if statFarmEnabled and not npcFarmEnabled then
 			local opt = getSelectedStatOption()
@@ -3361,7 +3364,7 @@ player.CharacterAdded:Connect(function(char)
 			info = { Position = spot.Position + CONFIG.SPOT_OFFSET, ToolName = lastGrindToolName, Label = spot.Name }
 		end
 	end
-	if info and hrp and (CONFIG.RETURN_ON_RESPAWN or statFarmEnabled or npcFarmEnabled) then
+	if info and hrp and (CONFIG.RETURN_ON_RESPAWN or statFarmEnabled or isNpcFarmActive()) then
 		QUEST_API.respawnReturn = true -- going back after a respawn: fire Invisibility on the way
 		returnToSpot(info)
 		QUEST_API.respawnReturn = false
@@ -15003,7 +15006,7 @@ task.spawn(function()
 	local lastFire = 0
 	local effectiveDelay = math.max(0.24, CONFIG.SKILL_DELAY)
 	while gui.Parent and isCurrent() do
-		if (npcFarmEnabled or CONFIG._RYU_MULTI_NPC_STATE.enabled) and (not CONFIG.FLY_TO_NPC or QUEST_API.npcReady) and spherePunchActive and (os.clock() - lastFire) >= effectiveDelay then
+		if isNpcFarmActive() and (not CONFIG.FLY_TO_NPC or QUEST_API.npcReady) and spherePunchActive and (os.clock() - lastFire) >= effectiveDelay then
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
