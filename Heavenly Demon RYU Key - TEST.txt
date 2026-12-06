@@ -5020,25 +5020,27 @@ genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
     customFarming = false,
 }
 local mainPage = pages["Dashboard"]
--- Reputation category selector (leaderboard title based).
-local repCategories = { "VILLAIN", "INNOCENT", "HERO" }
-local repCategory = genv.RYU_HUB_AFK_STATE.reputationTarget or "VILLAIN"
-if not table.find(repCategories, repCategory) then repCategory = "VILLAIN" end
-genv.RYU_HUB_AFK_STATE.reputationTarget = repCategory
-makeActionRow(mainPage, 5, "⚖", "Cycle Reputation Target", 
-	"Cycles VILLAIN (negative titles), INNOCENT, and HERO (positive titles).",
-	"Next", function()
-	local idx = table.find(repCategories, repCategory) or 1
-	repCategory = repCategories[(idx % #repCategories) + 1]
-	genv.RYU_HUB_AFK_STATE.reputationTarget = repCategory
-	pushLog("Reputation target category: " .. repCategory)
-	end)
+-- Reputation category selector (leaderboard title based); isolated to release locals.
+do
+	local categories = { "VILLAIN", "INNOCENT", "HERO" }
+	local selected = genv.RYU_HUB_AFK_STATE.reputationTarget or "VILLAIN"
+	if not table.find(categories, selected) then selected = "VILLAIN" end
+	genv.RYU_HUB_AFK_STATE.reputationTarget = selected
+	makeActionRow(mainPage, 5, "⚖", "Cycle Reputation Target",
+		"Cycles VILLAIN (negative titles), INNOCENT, and HERO (positive titles).",
+		"Next", function()
+			local idx = table.find(categories, selected) or 1
+			selected = categories[(idx % #categories) + 1]
+			genv.RYU_HUB_AFK_STATE.reputationTarget = selected
+			pushLog("Reputation target category: " .. selected)
+		end)
+end
 makeToggleRow(mainPage, 6, "🎯", "Sphere Auto Kill",
 	"Player auto-attack is not enabled. Use the reputation scanner to detect matching players safely.",
 	false, function(value)
 	genv.RYU_HUB_AFK_STATE.autoKillEnabled = false
 	pushLog("Player auto-attack is unavailable; reputation detection remains available.")
-	end)
+end)
 addSyncedToggle(mainPage, 1, "🔄", "Auto Respawn", RESPAWN_DESC, "AUTO_RESPAWN", "Auto Respawn")
 addSyncedToggle(mainPage, 2, "↩", "Return & Re-Equip on Respawn", RETURN_DESC, "RETURN_ON_RESPAWN", "Return & Re-Equip on Respawn")
 local _, setMainAutoExec = makeToggleRow(mainPage, 3, "⚡", "Auto Execute", AUTOEXEC_DESC, CONFIG.AUTO_EXECUTE_ENABLED, function(val)
