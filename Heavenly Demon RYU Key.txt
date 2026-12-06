@@ -203,6 +203,7 @@ local CONFIG = {
 	MAX_NPC_RANGE         = 800,
 	NPC_SCAN_INTERVAL     = 0.35,
 	NPC_CACHE_REFRESH     = 1.75,
+	NPC_TWEEN_SPEED       = 65, -- studs per second; adjustable in NPC Farming
 
 	-- Bring NPC settings
 	BRING_NPC_ENABLED     = false,
@@ -1976,7 +1977,8 @@ local function teleportOnceToPosition(pos)
 		end)
 		local goal = CFrame.new(pos) * hrp.CFrame.Rotation
 		-- Smooth, visibly continuous travel at a steady pace; duration scales with distance.
-		local info = TweenInfo.new(math.max(0.35, dist / 65), Enum.EasingStyle.Linear)
+		local speed = math.clamp(tonumber(CONFIG.NPC_TWEEN_SPEED) or 65, 20, 120)
+		local info = TweenInfo.new(math.max(0.35, dist / speed), Enum.EasingStyle.Linear)
 		local tw = TweenService:Create(hrp, info, { CFrame = goal })
 		tw:Play()
 		pcall(function() tw.Completed:Wait() end)
@@ -5260,6 +5262,94 @@ local _, setNpcSlot3 = makeSearchDropdownRow(
 	function(idx, spot) setMultiNpcSelection(3, idx, spot) end
 )
 
+-- Adjustable NPC travel pace. Slider is isolated to avoid increasing main-chunk locals.
+(function()
+	local minSpeed, maxSpeed = 20, 120
+	local row = makeInstance("Frame", {
+		LayoutOrder = 6,
+		Size = UDim2.new(1, 0, 0, 76),
+		BackgroundColor3 = C.card,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+	}, farmPage)
+	round(row, 16)
+	border(row)
+	makeBadge(row, "↗", C.accent)
+	local title = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(52, 7),
+		Size = UDim2.new(1, -132, 0, 18),
+		BackgroundTransparency = 1,
+		Text = "NPC Tween Speed",
+		TextColor3 = C.text,
+		TextSize = 13,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+	local valueLabel = makeInstance("TextLabel", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 7),
+		Size = UDim2.fromOffset(72, 18),
+		BackgroundTransparency = 1,
+		TextColor3 = C.accent,
+		TextSize = 11,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Right,
+	}, row)
+	local track = makeInstance("TextButton", {
+		Position = UDim2.new(0, 52, 0, 43),
+		Size = UDim2.new(1, -68, 0, 12),
+		BackgroundColor3 = C.cardAlt,
+		AutoButtonColor = false,
+		Text = "",
+	}, row)
+	round(track, 8)
+	local fill = makeInstance("Frame", {
+		Size = UDim2.new(0, 0, 1, 0),
+		BackgroundColor3 = C.accent,
+		BorderSizePixel = 0,
+	}, track)
+	round(fill, 8)
+	local knob = makeInstance("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.45, 0, 0.5, 0),
+		Size = UDim2.fromOffset(18, 18),
+		BackgroundColor3 = C.text,
+		BorderSizePixel = 0,
+	}, track)
+	sphere(knob)
+	local dragging = false
+	local function setSpeed(value)
+		local speed = math.clamp(math.floor(value + 0.5), minSpeed, maxSpeed)
+		CONFIG.NPC_TWEEN_SPEED = speed
+		local alpha = (speed - minSpeed) / (maxSpeed - minSpeed)
+		fill.Size = UDim2.new(alpha, 0, 1, 0)
+		knob.Position = UDim2.new(alpha, 0, 0.5, 0)
+		valueLabel.Text = tostring(speed) .. " studs/s"
+	end
+	local function updateFromX(x)
+		local width = math.max(1, track.AbsoluteSize.X)
+		local alpha = math.clamp((x - track.AbsolutePosition.X) / width, 0, 1)
+		setSpeed(minSpeed + alpha * (maxSpeed - minSpeed))
+	end
+	track.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			updateFromX(input.Position.X)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			updateFromX(input.Position.X)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+	setSpeed(CONFIG.NPC_TWEEN_SPEED or 65)
+end)()
+
 local _, setBringNpc = makeToggleRow(
 	farmPage,
 	6,
@@ -5810,7 +5900,7 @@ statManualBox.FocusLost:Connect(function(enter)
 end)
 end -- close stat-estimator scope to release its local registers
 
-do -- token estimator gets its own scope
+(function() -- isolate token estimator locals from the main chunk register limit
 
 --// B. SEPARATE TOKEN ESTIMATOR (Tokens/min * Minutes / Hours / Days + optional Goal)
 local tokenEstCard = makeInstance("Frame", {
@@ -6038,7 +6128,7 @@ tokenGoalBox.FocusLost:Connect(function(enter)
 	refreshTokenEstimator()
 	if enter then pushLog("Token Goal -> " .. tostring(tokenGoalTargetText)) end
 end)
-end -- close token-estimator scope
+end)() -- close isolated token-estimator function
 
 DT.statBtn = statFarmToggleBtn
 DT.statLbl = statStatusLbl
