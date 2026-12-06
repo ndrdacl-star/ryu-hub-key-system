@@ -6244,7 +6244,7 @@ local _, setSpherePunch = makeToggleRow(
 	5,
 	"✦",
 	"Sphere Punch",
-	"[RISKIER] Automatically attacks nearby NPCs; keep an eye on health and incoming damage.",
+	"Uses Sphere Punch against nearby NPCs when enabled.",
 	spherePunchActive,
 	function(val)
 		spherePunchActive = val
