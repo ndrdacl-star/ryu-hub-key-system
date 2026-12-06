@@ -2958,7 +2958,9 @@ do
 				local primalStage = Vector3.new(1233, 241, -1840)
 				local approach = door and CONFIG.BT_FLY_POINT or (isPrimal and primalStage or finalSpot)
 				local HOVER = Vector3.new(0, 5, 0)
-				local flyGoal = door and (approach + HOVER) or (isBT and (approach + Vector3.new(0, 20, 0)) or (approach + HOVER))
+				-- Normal destinations: stop 25 studs above the set position, then disable flight and drop down.
+				-- The 1B / 100B / 10T BT door route and Primal staging keep their dedicated approach heights.
+				local flyGoal = (door or isPrimal) and (approach + HOVER) or (approach + Vector3.new(0, 25, 0))
 
 				-- door areas: if we already stand on the walk route (inside), skip flying and walk the remaining steps
 				local steps = door and (known or CONFIG.BT_WALK_ROUTE[target.SpotName]) or nil
