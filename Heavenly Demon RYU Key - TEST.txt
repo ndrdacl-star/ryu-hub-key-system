@@ -12433,7 +12433,7 @@ end
 		end
 		return false
 	end
-	local function watchCraftResults()
+	pcall(function()
 		local rs = game:GetService("ReplicatedStorage")
 		local remote = rs:FindFirstChild("RemoteEvent")
 		if remote and remote:IsA("RemoteEvent") then
@@ -12451,8 +12451,7 @@ end
 				if target and containsItemText({...}, target) then runtime.itemSeen = target end
 			end)
 		end
-	end
-	pcall(watchCraftResults)
+	end)
 	task.spawn(function()
 		while gui.Parent and isCurrent() do
 			local state = genv.RYU_HUB_AFK_STATE
