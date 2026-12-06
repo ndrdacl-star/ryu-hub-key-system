@@ -5198,8 +5198,6 @@ do
 	end
 	afkToggle.MouseButton1Click:Connect(function()
 		setAfkMode(false)
-		local switch = win:FindFirstChild("AFKModeToggle")
-		if switch then switch.Text = "AFK: OFF" end
 	end)
 
 	afkState.setEnabled = setAfkMode
@@ -5210,33 +5208,6 @@ do
 		end
 	end
 
-	-- Dedicated AFK statistics-screen switch.
-	-- Keep it below the header on the window itself so it cannot overlap ACT/minimize/maximize/close.
-	local afkModeButton = makeInstance("TextButton", {
-		Name = "AFKModeToggle",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 48),
-		Size = UDim2.fromOffset(112, 34),
-		ZIndex = 8999,
-		Active = true,
-		Selectable = true,
-		BackgroundColor3 = Color3.fromRGB(45, 18, 24),
-		BackgroundTransparency = 0,
-		BorderSizePixel = 0,
-		AutoButtonColor = true,
-		Text = "AFK STATS: OFF",
-		TextColor3 = Color3.fromRGB(255, 244, 232),
-		TextSize = 10,
-		Font = Enum.Font.GothamBlack,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	}, win)
-	round(afkModeButton, 10)
-	border(afkModeButton, C.accent, 1.4, 0.05)
-	afkModeButton.MouseButton1Click:Connect(function()
-		setAfkMode(not afkState.enabled)
-		afkModeButton.Text = afkState.enabled and "AFK STATS: ON" or "AFK STATS: OFF"
-		pushLog("AFK statistics screen toggle: " .. (afkState.enabled and "ON" or "OFF"))
-	end)
 
 	task.spawn(function()
 		while gui.Parent and isCurrent() do
@@ -5372,6 +5343,16 @@ genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
     reputationTarget = "VILLAIN",
 }
 local mainPage = pages["Dashboard"]
+-- Restore the original AFK statistics-screen master toggle in the Main/Dashboard list.
+-- This is the control that opens the existing black overlay and its live statistics.
+makeToggleRow(mainPage, 4, "🌙", "AFK Farm",
+	"Shows the black AFK statistics screen with live stats and farm status. Turn OFF to return to the main UI.",
+	false, function(enabled)
+		local afkStateRef = genv.RYU_HUB_AFK_STATE
+		if afkStateRef and type(afkStateRef.setEnabled) == "function" then
+			afkStateRef.setEnabled(enabled)
+		end
+	end)
 -- Player kill-farm controls: choose a category separately from the enable toggle.
 do
 	local categories = { "VILLAIN", "INNOCENT", "HERO" }
