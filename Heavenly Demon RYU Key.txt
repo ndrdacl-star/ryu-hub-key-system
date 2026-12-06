@@ -10636,7 +10636,7 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 	end
 
 	-- In multi-stop mode, advance only after the tracked NPC's death is confirmed; never on a scan miss.
-	if CONFIG.NPC_INSTANT_TP and trackedDead and multiNpcState.enabled and not CONFIG._NPC_DEATH_ROTATED then
+	if trackedDead and multiNpcState.enabled and not CONFIG._NPC_DEATH_ROTATED then
 		CONFIG._NPC_DEATH_ROTATED = true
 		local nextSlot = multiNpcState.slot
 		for _ = 1, 3 do
@@ -10656,7 +10656,7 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 			npcTargetStatus.Text = "Moving to: " .. nextSpot.Name
 			task.defer(function()
 				if npcFarmEnabled and multiNpcState.enabled and selectedNpcIndex == nextIdx then
-					teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET, true)
+					teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
 					QUEST_API.npcReady = true
 				end
 			end)
