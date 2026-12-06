@@ -5072,7 +5072,8 @@ do
 	local selected = genv.RYU_HUB_AFK_STATE.reputationTarget or "VILLAIN"
 	if not table.find(categories, selected) then selected = "VILLAIN" end
 	genv.RYU_HUB_AFK_STATE.reputationTarget = selected
-	local targetRow = makeActionRow(mainPage, 5, "⚖", "Kill Target: " .. selected,
+	local targetRow
+	targetRow = makeActionRow(mainPage, 5, "⚖", "Kill Target: " .. selected,
 		"Choose VILLAIN (negative titles), INNOCENT (zero reputation), or HERO (positive titles). Tap Next to change target group.",
 		"Next", function()
 			local idx = table.find(categories, selected) or 1
