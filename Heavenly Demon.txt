@@ -2188,23 +2188,31 @@ do
 
 	-- Forward: W + the same "move forward" the thumbstick sends. If that does not move
 	-- the character, the thumbstick itself is dragged upwards.
-	local forward, useStick, stickPoint = false, UserInputService.TouchEnabled, nil
+	local forward, useStick, stickPoint, stickOrigin = false, UserInputService.TouchEnabled, nil, nil
 	local moveBindActive, currentFlyMove, activeMoveAlive = false, Vector3.zero, nil
 	local FORWARD_BIND = "RYUFlyForward"
 
-	local function setStick(on)
-		if on and not stickPoint then
-			local frame, gui = findTouchControl("DynamicThumbstickFrame", "ThumbstickFrame")
-			if not frame then return end
-			local dynamic = frame.Name == "DynamicThumbstickFrame"
-			local p = screenPoint(frame, gui, dynamic and 0.35 or 0.5, dynamic and 0.7 or 0.5)
-			if not sendTouch(0, p.X, p.Y) then return end
-			stickPoint = p - Vector2.new(0, 90)
-			sendTouch(1, p.X, p.Y - 45)
-			sendTouch(1, stickPoint.X, stickPoint.Y)
-		elseif not on and stickPoint then
+	local function setStick(on, direction)
+		if on then
+			if not stickPoint then
+				local frame, gui = findTouchControl("DynamicThumbstickFrame", "ThumbstickFrame")
+				if not frame then return end
+				local dynamic = frame.Name == "DynamicThumbstickFrame"
+				local p = screenPoint(frame, gui, dynamic and 0.35 or 0.5, dynamic and 0.7 or 0.5)
+				if not sendTouch(0, p.X, p.Y) then return end
+				stickOrigin, stickPoint = p, p
+				sendTouch(1, p.X, p.Y)
+			end
+			local dir = direction or Vector2.new(0, -1)
+			if dir.Magnitude < 0.05 then dir = Vector2.new(0, -1) end
+			local target = stickOrigin + dir.Unit * 90
+			if (target - stickPoint).Magnitude > 2 then
+				sendTouch(1, target.X, target.Y)
+				stickPoint = target
+			end
+		elseif stickPoint then
 			sendTouch(2, stickPoint.X, stickPoint.Y)
-			stickPoint = nil
+			stickPoint, stickOrigin = nil, nil
 		end
 	end
 
@@ -2700,6 +2708,20 @@ do
 			end
 			camDir = aim
 
+			-- A mobile thumbstick is camera-relative. Convert the route's world-space
+			-- horizontal heading into the current camera's local stick direction so
+			-- obstacle steering can turn instead of continuing straight ahead.
+			if useStick then
+				local cam = workspace.CurrentCamera
+				local flatMove = Vector3.new(moveDir.X, 0, moveDir.Z)
+				local flatLook = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
+				local flatRight = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z)
+				if flatMove.Magnitude > 0.05 and flatLook.Magnitude > 0.05 and flatRight.Magnitude > 0.05 then
+					local heading = flatMove.Unit
+					setStick(true, Vector2.new(heading:Dot(flatRight.Unit), -heading:Dot(flatLook.Unit)))
+				end
+			end
+
 			-- Movement is supplied by the held normal forward control above:
 			-- the virtual thumbstick on touch devices, or W on desktop.
 			-- Do not also call Humanoid:Move here; that can override the joystick.
@@ -2941,7 +2963,7 @@ do
 				liftIntoOpenAir(route)
 				local lock = {
 					target = flyGoal,
-					tweenDist = 3,
+					tweenDist = 10,
 				}
 				lock.lockDist = math.max((flyGoal - hrp.Position).Magnitude * (1 - CONFIG.FLY_LOCK_AT), 28)
 				pushLog(string.format("Flying to %s", target.SpotName))
