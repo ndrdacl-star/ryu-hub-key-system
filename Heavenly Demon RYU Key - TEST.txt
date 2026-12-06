@@ -1152,6 +1152,16 @@ local function makeInstance(class, props, parent)
 	for k, v in pairs(props) do
 		inst[k] = v
 	end
+	-- Let the custom artwork show through the large content cards without
+	-- reducing contrast on buttons, text, or explicitly styled overlays.
+	if CONFIG.BACKGROUND_IMAGE ~= "" and (class == "Frame" or class == "ScrollingFrame")
+		and props.BackgroundTransparency == nil then
+		if props.BackgroundColor3 == C.card then
+			inst.BackgroundTransparency = 0.24
+		elseif props.BackgroundColor3 == C.cardAlt then
+			inst.BackgroundTransparency = 0.30
+		end
+	end
 	inst.Parent = parent
 	return inst
 end
