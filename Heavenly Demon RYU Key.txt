@@ -2830,7 +2830,7 @@ do
 				-- Enable noclip only after the game's double-jump flight has activated.
 				startTravelNoclip()
 				oldCamType = workspace.CurrentCamera.CameraType
-				if CONFIG.FLY_LOCK_CAMERA ~= false then
+				if target.Kind ~= "npc" and CONFIG.FLY_LOCK_CAMERA ~= false then
 					startCamera(hrp)
 				else
 					measureFlySpeed(hrp, alive) -- first trip only
@@ -10610,59 +10610,62 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 	end
 
 	local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
+	-- Track one NPC at a time. A new target only triggers a TP after the previous tracked NPC is confirmed dead.
+	local trackedModel = CONFIG._NPC_INSTANT_TRACKED_MODEL
+	local trackedHum = CONFIG._NPC_INSTANT_TRACKED_HUM
+	local trackedDead = trackedModel ~= nil and (not trackedModel.Parent or not trackedHum or trackedHum.Health <= 0)
+	if trackedDead then CONFIG._NPC_INSTANT_DEATH_PENDING = true end
+
 	if targetModel and targetPart then
 		multiNpcState.noTargetAt = nil
-		-- Instant mode follows each newly spawned selected NPC model, not just its fixed spawn coordinates.
-		-- The slot key makes this work independently for each stop in Multi NPC Farm.
-		if CONFIG.NPC_INSTANT_TP then
-			local slotKey = multiNpcState.enabled and multiNpcState.slot or selectedNpcIndex
-			local modelName = string.lower(targetModel.Name)
-			local expectedName = string.lower(spot.Name)
-			local isSelectedNpc = multiNpcState.enabled
-				and multiNpcState.isSelectedName(targetModel.Name)
-				or string.find(modelName, expectedName, 1, true) ~= nil
-			if isSelectedNpc and (CONFIG._INSTANT_NPC_LAST_MODEL ~= targetModel
-				or CONFIG._INSTANT_NPC_LAST_SLOT ~= slotKey) then
-				CONFIG._INSTANT_NPC_LAST_MODEL = targetModel
-				CONFIG._INSTANT_NPC_LAST_SLOT = slotKey
-				local standOff = targetPart.Position - (targetPart.CFrame.LookVector * 7) + Vector3.new(0, 2, 0)
-				teleportOnceToPosition(standOff, true)
-				QUEST_API.npcReady = true
-			end
+		if not trackedModel then
+			CONFIG._NPC_INSTANT_TRACKED_MODEL = targetModel
+			CONFIG._NPC_INSTANT_TRACKED_HUM = targetModel:FindFirstChildOfClass("Humanoid")
+		elseif CONFIG.NPC_INSTANT_TP and CONFIG._NPC_INSTANT_DEATH_PENDING and targetModel ~= trackedModel then
+			-- The previous NPC died and this is its replacement: teleport once, then track the replacement.
+			local standOff = targetPart.Position - (targetPart.CFrame.LookVector * 7) + Vector3.new(0, 2, 0)
+			teleportOnceToPosition(standOff, true)
+			QUEST_API.npcReady = true
+			CONFIG._NPC_INSTANT_TRACKED_MODEL = targetModel
+			CONFIG._NPC_INSTANT_TRACKED_HUM = targetModel:FindFirstChildOfClass("Humanoid")
+			CONFIG._NPC_INSTANT_DEATH_PENDING = nil
 		end
-		local bringSuffix = bringNpcActive and (" • Bringing (" .. tostring(pulled) .. ")") or ""
-		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (Alive)" .. bringSuffix
+		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (Alive)" .. (bringNpcActive and (" • Bringing (" .. tostring(pulled) .. ")") or "")
 	else
-		CONFIG._INSTANT_NPC_LAST_MODEL = nil
-		CONFIG._INSTANT_NPC_LAST_SLOT = nil
 		npcTargetStatus.Text = "Target: " .. spot.Name .. " (Waiting for respawn...)"
-		if multiNpcState.enabled then
-			multiNpcState.noTargetAt = multiNpcState.noTargetAt or os.clock()
-			if os.clock() - multiNpcState.noTargetAt >= 0.1 then
-				multiNpcState.noTargetAt = nil
-				local nextSlot = multiNpcState.slot
-				for _ = 1, 3 do
-					nextSlot = (nextSlot % 3) + 1
-					local idx = multiNpcState.indices[nextSlot]
-					if idx then break end
-				end
-				local nextIdx = multiNpcState.indices[nextSlot]
-				if nextIdx and nextIdx ~= selectedNpcIndex then
-					multiNpcState.slot = nextSlot
-					selectedNpcIndex = nextIdx
-					local nextSpot = getSelectedNpcSpot()
-					cachedTargetModel, cachedTargetPart = nil, nil
-					lastNpcScanTime = 0
-					npcTargetStatus.Text = "Moving to: " .. nextSpot.Name
-					task.defer(function()
-						if npcFarmEnabled and multiNpcState.enabled and selectedNpcIndex == nextIdx then
-							teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET, CONFIG.NPC_INSTANT_TP)
-							QUEST_API.npcReady = true
-						end
-					end)
-				end
-			end
+	end
+
+	-- In multi-stop mode, advance only after the tracked NPC's death is confirmed; never on a scan miss.
+	if CONFIG.NPC_INSTANT_TP and trackedDead and multiNpcState.enabled and not CONFIG._NPC_DEATH_ROTATED then
+		CONFIG._NPC_DEATH_ROTATED = true
+		local nextSlot = multiNpcState.slot
+		for _ = 1, 3 do
+			nextSlot = (nextSlot % 3) + 1
+			if multiNpcState.indices[nextSlot] then break end
 		end
+		local nextIdx = multiNpcState.indices[nextSlot]
+		if nextIdx and nextIdx ~= selectedNpcIndex then
+			multiNpcState.slot = nextSlot
+			selectedNpcIndex = nextIdx
+			local nextSpot = getSelectedNpcSpot()
+			cachedTargetModel, cachedTargetPart = nil, nil
+			lastNpcScanTime = 0
+			CONFIG._NPC_INSTANT_TRACKED_MODEL = nil
+			CONFIG._NPC_INSTANT_TRACKED_HUM = nil
+			CONFIG._NPC_INSTANT_DEATH_PENDING = nil
+			npcTargetStatus.Text = "Moving to: " .. nextSpot.Name
+			task.defer(function()
+				if npcFarmEnabled and multiNpcState.enabled and selectedNpcIndex == nextIdx then
+					teleportOnceToPosition(nextSpot.Position + CONFIG.SPOT_OFFSET, true)
+					QUEST_API.npcReady = true
+				end
+			end)
+		else
+			CONFIG._NPC_DEATH_ROTATED = nil
+		end
+	elseif not trackedDead and targetModel and targetModel == CONFIG._NPC_INSTANT_TRACKED_MODEL then
+		CONFIG._NPC_DEATH_ROTATED = nil
+	end
 	end
 end)
 
