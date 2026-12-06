@@ -6457,6 +6457,10 @@ do
 				else
 					selected[idx] = true
 				end
+				if state.statsPause and state.statsStartedByWait and QUEST_API.setStatFarm then
+					QUEST_API.setStatFarm(false)
+				end
+				state.statsStartedByWait = nil
 				state.indices = orderedSelection()
 				state.slot = 1
 				state.knownNPCs = {}
@@ -6496,6 +6500,10 @@ do
 				return
 			end
 			if on and npcFarmEnabled and QUEST_API.setNpcFarm then QUEST_API.setNpcFarm(false) end
+			if not on and state.statsPause and state.statsStartedByWait and QUEST_API.setStatFarm then
+				QUEST_API.setStatFarm(false)
+			end
+			state.statsStartedByWait = nil
 			state.enabled = on == true
 			state.slot = 1
 			state.knownNPCs = {}
@@ -15463,13 +15471,14 @@ local function collectLivingNPCs(fromPos, preferredName, onlyPreferred)
 end
 
 local function scanNearestLivingNPC(fromPos, preferredName)
-	local list = collectLivingNPCs(fromPos, preferredName, false)
+	local multi = CONFIG._RYU_MULTI_NPC_STATE
+	local list = collectLivingNPCs(fromPos, preferredName, multi and multi.enabled == true)
 	local first = list[1]
 	return first and first.Model or nil, first and first.Root or nil
 end
 
 local function bringNearbyNPCs(hrp, preferredName)
-	if not (npcFarmEnabled and bringNpcActive and hrp and hrp.Parent) then return 0 end
+	if not ((npcFarmEnabled or (CONFIG._RYU_MULTI_NPC_STATE and CONFIG._RYU_MULTI_NPC_STATE.enabled)) and bringNpcActive and hrp and hrp.Parent) then return 0 end
 
 	local candidates = collectLivingNPCs(hrp.Position, preferredName, bringOnlySelected)
 	if #candidates == 0 then return 0 end
