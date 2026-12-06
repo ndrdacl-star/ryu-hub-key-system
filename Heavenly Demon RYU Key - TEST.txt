@@ -700,6 +700,7 @@ if not runKeyGate() then
 end
 end
 
+local QUEST_API = {}
 local npcFarmEnabled = false
 QUEST_API.isNpcFarmActive = function()
 	return npcFarmEnabled or (CONFIG._RYU_MULTI_NPC_STATE and CONFIG._RYU_MULTI_NPC_STATE.enabled == true)
@@ -727,7 +728,6 @@ local DT = {
 }
 
 -- Hooks other parts of the script use to drive the NPC farm (filled in when the NPC page is built)
-local QUEST_API = {}
 local stopAllRequested = false
 local stopAllFarming
 local farmToggleSetters = {}
