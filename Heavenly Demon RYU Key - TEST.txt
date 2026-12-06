@@ -5132,6 +5132,9 @@ do
 
 	local function setAfkMode(enabled)
 		afkState.enabled = enabled == true
+		-- The master AFK toggle also starts/stops Auto Progression.
+		-- This prevents AFK Mode from opening the overlay while leaving every goal idle.
+		afkState.autoProgression = afkState.enabled
 		afkOverlay.Visible = afkState.enabled
 		afkPanel.Visible = afkState.enabled and not afkMinimized
 		afkToggle.Visible = afkState.enabled
@@ -5165,8 +5168,8 @@ do
 		end
 	end
 
-	makeToggleRow(pages["Main"], 4, "🌙", "AFK Auto Progression",
-		"Hides the main UI and opens the black-screen AFK controls. Configure stat, NPC, quest and shard/item goals in AFK Farm Settings.",
+	makeToggleRow(pages["Main"], 4, "🌙", "AFK Farm",
+		"Master ON/OFF switch. Starts Auto Progression and runs the configured AFK goals; OFF stops AFK automation and restores the main UI.",
 		false, function(enabled)
 			setAfkMode(enabled)
 		end)
