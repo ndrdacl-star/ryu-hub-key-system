@@ -341,7 +341,11 @@ export default {
         if (request.method !== "POST") return fail(405, "Method not allowed.");
         return pathname === "/issue" ? await handleIssue(request, env) : await handleVerify(request, env);
       }
-      if (pathname === "/linkvertise") {\n        if (request.method !== "GET") return fail(405, "Method not allowed.");\n        return await handleLinkvertise(request, env);\n      }\n      if (pathname === "/key") {
+      if (pathname === "/linkvertise") {
+        if (request.method !== "GET") return fail(405, "Method not allowed.");
+        return await handleLinkvertise(request, env);
+      }
+      if (pathname === "/key") {
         if (request.method !== "GET") return fail(405, "Method not allowed.");
         return await handleKeyPage(request, env);
       }
