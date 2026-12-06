@@ -2174,6 +2174,7 @@ do
 	-- Forward: W + the same "move forward" the thumbstick sends. If that does not move
 	-- the character, the thumbstick itself is dragged upwards.
 	local forward, useStick, stickPoint = false, false, nil
+	local moveBindActive, currentFlyMove, activeMoveAlive = false, Vector3.zero, nil
 	local FORWARD_BIND = "RYUFlyForward"
 
 	local function setStick(on)
@@ -2211,6 +2212,12 @@ do
 
 	local function releaseKeys()
 		setForward(false)
+		if moveBindActive then
+			RunService:UnbindFromRenderStep(FORWARD_BIND)
+			moveBindActive = false
+		end
+		currentFlyMove, activeMoveAlive = Vector3.zero, nil
+		player:Move(Vector3.zero, false)
 		setStick(false)
 		for key in pairs(held) do
 			sendKey(key, false)
@@ -2644,34 +2651,22 @@ do
 			end
 			camDir = aim
 
-			if CONFIG.FLY_LOCK_CAMERA == false then
-				-- camera stays free: move only the character toward the goal (steering around obstacles)
-				local driveSpeed = flyBaseSpeed and (flyBaseSpeed * CONFIG.FLY_SPEED_PERCENT) or CONFIG.FLY_SPEED
-				local stepLen = math.min(driveSpeed * dt, math.max(0, dist - gRadius * 0.5))
-				local newPos = pos + want * stepLen
-				local faceFlat = Vector3.new(want.X, 0, want.Z)
-				if faceFlat.Magnitude < 0.05 then faceFlat = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z) end
-				if faceFlat.Magnitude < 0.05 then faceFlat = Vector3.new(0, 0, -1) end
-				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.CFrame = CFrame.lookAt(newPos, newPos + faceFlat.Unit)
-				idle = 0
-			else
-				-- tap instead of hold when close, so fast flyers do not overshoot
-				pulse += math.clamp(dist / math.max(1, speed * 0.4), 0.15, 1)
-				local press = pulse >= 1
-				if press then pulse -= 1 end
-				-- do not push on while the camera still points into something close
-				local aligned = aim:Dot(want) > 0.85 or (not avoiding and isClear(pos, aim, 25, params))
-				setForward(press and aligned)
-
-				-- no movement at all while pushing forward: switch to dragging the thumbstick
-				if aligned and moved < 3 then idle += dt else idle = 0 end
-				if idle > 1.2 and not useStick and UserInputService.TouchEnabled then
-					useStick, idle = true, 0
-					bestAt = os.clock()
-				end
-
+			-- Drive through Roblox's normal character-control movement instead of
+			-- repositioning the root part every frame. Humanoid:Move feeds the normal
+			-- movement pipeline, so the game's flight controller can play its animations.
+			currentFlyMove = want
+			if not moveBindActive then
+				moveBindActive = true
+				RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Input.Value + 1, function()
+					if activeMoveAlive and activeMoveAlive() then
+						player:Move(currentFlyMove or Vector3.zero, false)
+					else
+						player:Move(Vector3.zero, false)
+					end
+				end)
 			end
+			activeMoveAlive = alive
+			idle = 0
 
 			-- going around something may take you further away for a while, that is not "stuck"
 			if avoiding and moved > 10 and avoidTime < 8 then
