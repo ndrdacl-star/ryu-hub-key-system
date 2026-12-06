@@ -3992,16 +3992,16 @@ if CONFIG.BACKGROUND_IMAGE ~= "" then
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Image = CONFIG.BACKGROUND_IMAGE,
-		ImageTransparency = 0.02,
+		ImageTransparency = 0,
 		ScaleType = Enum.ScaleType.Crop,
-		ZIndex = 1,
+		ZIndex = 0,
 	}, win)
 
 	makeInstance("Frame", {
 		Name = "BackgroundTint",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.fromRGB(10, 11, 15),
-		BackgroundTransparency = 0.93,
+		BackgroundTransparency = 0.88,
 		BorderSizePixel = 0,
 		ZIndex = 1,
 	}, bgImg)
@@ -5180,9 +5180,28 @@ do
 		end
 	end
 
-	makeToggleRow(pages["Main"], 3, "🌙", "AFK Farm",
-		"Master ON/OFF switch. Hides the main UI and shows live farming status; OFF returns to the main UI.",
-		false, function(enabled) setAfkMode(enabled) end)
+	-- Dedicated AFK switch: do not depend on the generic toggle-row builder.
+	-- Keeping this control explicit prevents it disappearing if a shared row callback fails.
+	local afkModeButton = makeInstance("TextButton", {
+		Name = "AFKModeToggle",
+		LayoutOrder = 3,
+		Size = UDim2.new(1, 0, 0, 42),
+		BackgroundColor3 = Color3.fromRGB(45, 18, 24),
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "🌙   AFK BLACK SCREEN: OFF",
+		TextColor3 = Color3.fromRGB(255, 244, 232),
+		TextSize = 11,
+		Font = Enum.Font.GothamBlack,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	}, pages["Main"])
+	round(afkModeButton, 10)
+	border(afkModeButton, C.accent, 1.4, 0.05)
+	afkModeButton.MouseButton1Click:Connect(function()
+		setAfkMode(not afkState.enabled)
+		afkModeButton.Text = afkState.enabled and "🌙   AFK BLACK SCREEN: ON" or "🌙   AFK BLACK SCREEN: OFF"
+	end)
 
 	task.spawn(function()
 		while gui.Parent and isCurrent() do
