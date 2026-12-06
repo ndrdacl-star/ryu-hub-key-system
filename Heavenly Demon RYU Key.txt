@@ -5263,7 +5263,7 @@ local _, setNpcSlot3 = makeSearchDropdownRow(
 )
 
 -- Adjustable NPC travel pace. Slider is isolated to avoid increasing main-chunk locals.
-(function()
+;(function()
 	local minSpeed, maxSpeed = 20, 500
 	local row = makeInstance("Frame", {
 		LayoutOrder = 6,
