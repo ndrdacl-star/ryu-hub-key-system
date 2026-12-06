@@ -5061,29 +5061,32 @@ genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
     modes = { NPC = false, STATS = false, QUESTS = false },
     autoProgression = false,
     customFarming = false,
+    autoKillEnabled = false,
+    reputationTarget = "VILLAIN",
 }
 local mainPage = pages["Dashboard"]
--- Reputation category selector (leaderboard title based); isolated to release locals.
+-- Player kill-farm controls: choose a category separately from the enable toggle.
 do
 	local categories = { "VILLAIN", "INNOCENT", "HERO" }
 	local selected = genv.RYU_HUB_AFK_STATE.reputationTarget or "VILLAIN"
 	if not table.find(categories, selected) then selected = "VILLAIN" end
 	genv.RYU_HUB_AFK_STATE.reputationTarget = selected
-	makeActionRow(mainPage, 5, "⚖", "Cycle Reputation Target",
-		"Cycles VILLAIN (negative titles), INNOCENT, and HERO (positive titles).",
+	makeActionRow(mainPage, 5, "⚖", "Cycle Kill Target: " .. selected,
+		"Choose VILLAIN (negative titles), INNOCENT (zero reputation), or HERO (positive titles). Tap Next to change target group.",
 		"Next", function()
 			local idx = table.find(categories, selected) or 1
 			selected = categories[(idx % #categories) + 1]
 			genv.RYU_HUB_AFK_STATE.reputationTarget = selected
-			pushLog("Reputation target category: " .. selected)
+			pushLog("Kill target category: " .. selected)
+		end)
+	makeToggleRow(mainPage, 6, "🎯", "Sphere Auto Kill",
+		"Attacks a matching player using Sphere Punch when the leaderboard scanner finds them 200–300 studs away.",
+		genv.RYU_HUB_AFK_STATE.autoKillEnabled == true, function(value)
+			genv.RYU_HUB_AFK_STATE.autoKillEnabled = value == true
+			genv.RYU_HUB_AFK_STATE.autoKillTarget = nil
+			pushLog("Sphere Auto Kill: " .. (value and "ON" or "OFF"))
 		end)
 end
-makeToggleRow(mainPage, 6, "🎯", "Sphere Auto Kill",
-	"Player auto-attack is not enabled. Use the reputation scanner to detect matching players safely.",
-	false, function(value)
-	genv.RYU_HUB_AFK_STATE.autoKillEnabled = false
-	pushLog("Player auto-attack is unavailable; reputation detection remains available.")
-end)
 addSyncedToggle(mainPage, 1, "🔄", "Auto Respawn", RESPAWN_DESC, "AUTO_RESPAWN", "Auto Respawn")
 addSyncedToggle(mainPage, 2, "↩", "Return & Re-Equip on Respawn", RETURN_DESC, "RETURN_ON_RESPAWN", "Return & Re-Equip on Respawn")
 local _, setMainAutoExec = makeToggleRow(mainPage, 3, "⚡", "Auto Execute", AUTOEXEC_DESC, CONFIG.AUTO_EXECUTE_ENABLED, function(val)
@@ -13848,9 +13851,12 @@ do
 	end
 
 	local function findMatchingReputationPlayer()
+		local shared = genv.RYU_HUB_AFK_STATE
+		shared.autoKillTarget = nil
+		shared.autoKillTargetPosition = nil
 		local myPos = getPos(player.Character)
 		if not myPos then return nil end
-		local wanted = genv.RYU_HUB_AFK_STATE.reputationTarget or "VILLAIN"
+		local wanted = shared.reputationTarget or "VILLAIN"
 		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= player and not isFriend(other) and getLeaderboardCategory(other) == wanted then
 				local pos = getPos(other.Character)
@@ -13860,8 +13866,11 @@ do
 					genv.RYU_HUB_AFK_STATE.lastReputationDistance = math.floor(distance + 0.5)
 					-- Detection band requested for this feature: 200–300 studs.
 					if distance >= 200 and distance <= 300 then
-						genv.RYU_HUB_AFK_STATE.lastReputationSeenAt = os.clock()
-						genv.RYU_HUB_AFK_STATE.lastReputationTarget = other.Name
+						local shared = genv.RYU_HUB_AFK_STATE
+						shared.lastReputationSeenAt = os.clock()
+						shared.lastReputationTarget = other.Name
+						shared.autoKillTarget = other
+						shared.autoKillTargetPosition = pos
 						return other, distance
 					end
 				end
@@ -14013,7 +14022,7 @@ do
 			continuousHopEnabled = value == true
 			continuousHopNextAt = os.clock() + 60
 			repSearchStartedAt = os.clock()
-			afkState.lastReputationSeenAt = repSearchStartedAt
+			genv.RYU_HUB_AFK_STATE.lastReputationSeenAt = repSearchStartedAt
 			pushLog("Reputation-aware Server Hop: " .. (continuousHopEnabled and "ON" or "OFF"))
 		end
 	)
@@ -14038,6 +14047,19 @@ do
 					doHop("continuous random server rotation")
 				end
 			end
+		end
+	end)
+
+	task.spawn(function()
+		local shared = genv.RYU_HUB_AFK_STATE
+		while gui.Parent and isCurrent() do
+			if shared.autoKillEnabled then
+				findMatchingReputationPlayer()
+			else
+				shared.autoKillTarget = nil
+				shared.autoKillTargetPosition = nil
+			end
+			task.wait(0.35)
 		end
 	end)
 
@@ -15089,6 +15111,33 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 		CONFIG._NPC_DEATH_ROTATED = nil
 	end
 end)
+
+-- Sphere Auto Kill: attack only the selected leaderboard category and 200–300 stud band.
+do
+	task.spawn(function()
+		local lastPlayerFire = 0
+		while gui.Parent and isCurrent() do
+			local shared = genv.RYU_HUB_AFK_STATE
+			if shared.autoKillEnabled and spherePunchActive and (os.clock() - lastPlayerFire) >= math.max(0.35, CONFIG.SKILL_DELAY) then
+				local target = shared.autoKillTarget
+				local targetChar = target and target.Character
+				local targetHum = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
+				local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+				local myChar = player.Character
+				local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+				local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+				if target and target.Parent == Players and targetHum and targetHum.Health > 0 and targetRoot and myHum and myHum.Health > 0 and myRoot then
+					local distance = (targetRoot.Position - myRoot.Position).Magnitude
+					if distance >= 200 and distance <= 300 then
+						lastPlayerFire = os.clock()
+						fireSpherePunch(targetRoot.Position)
+					end
+				end
+			end
+			task.wait(0.1)
+		end
+	end)
+end
 
 task.spawn(function()
 	local lastFire = 0
