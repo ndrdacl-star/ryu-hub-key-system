@@ -25,6 +25,8 @@ local function isCurrent()
 	return genv.RYU_HUB_TOKEN == instanceToken
 end
 
+local QUEST_API = {}
+
 local CONFIG = {
 	TITLE                 = "Demonic Sect",
 	SUBTITLE              = "Hub",
@@ -700,7 +702,6 @@ if not runKeyGate() then
 end
 end
 
-local QUEST_API = {}
 local npcFarmEnabled = false
 QUEST_API.isNpcFarmActive = function()
 	return npcFarmEnabled or (CONFIG._RYU_MULTI_NPC_STATE and CONFIG._RYU_MULTI_NPC_STATE.enabled == true)
