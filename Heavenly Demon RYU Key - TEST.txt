@@ -5216,15 +5216,17 @@ do
 		Name = "AFKModeToggle",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -14, 0, 48),
-		Size = UDim2.fromOffset(94, 30),
-		ZIndex = 30,
+		Size = UDim2.fromOffset(112, 34),
+		ZIndex = 8999,
+		Active = true,
+		Selectable = true,
 		BackgroundColor3 = Color3.fromRGB(45, 18, 24),
-		BackgroundTransparency = 0.02,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
-		AutoButtonColor = false,
+		AutoButtonColor = true,
 		Text = "AFK STATS: OFF",
 		TextColor3 = Color3.fromRGB(255, 244, 232),
-		TextSize = 9,
+		TextSize = 10,
 		Font = Enum.Font.GothamBlack,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	}, win)
@@ -5232,7 +5234,8 @@ do
 	border(afkModeButton, C.accent, 1.4, 0.05)
 	afkModeButton.MouseButton1Click:Connect(function()
 		setAfkMode(not afkState.enabled)
-		afkModeButton.Text = afkState.enabled and "AFK: ON" or "AFK: OFF"
+		afkModeButton.Text = afkState.enabled and "AFK STATS: ON" or "AFK STATS: OFF"
+		pushLog("AFK statistics screen toggle: " .. (afkState.enabled and "ON" or "OFF"))
 	end)
 
 	task.spawn(function()
