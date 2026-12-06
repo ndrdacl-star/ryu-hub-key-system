@@ -4002,10 +4002,27 @@ if CONFIG.BACKGROUND_IMAGE ~= "" then
 		Name = "BackgroundTint",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.fromRGB(10, 11, 15),
-		BackgroundTransparency = 0.88,
+		BackgroundTransparency = 0.72,
 		BorderSizePixel = 0,
 		ZIndex = 1,
 	}, bgImg)
+
+	-- Diagnose asset delivery instead of silently leaving a black panel.
+	task.spawn(function()
+		local preloadOk, preloadErr = pcall(function()
+			game:GetService("ContentProvider"):PreloadAsync({ bgImg })
+		end)
+		task.wait(0.25)
+		local loaded = false
+		pcall(function() loaded = bgImg.IsLoaded end)
+		if loaded then
+			pushLog("Background image loaded: " .. tostring(CONFIG.BACKGROUND_IMAGE))
+		else
+			local detail = preloadOk and "asset did not report IsLoaded" or tostring(preloadErr)
+			warn("[Heavenly Demonic Cult] Background image failed: " .. detail)
+			pushLog("Background image FAILED to load; check asset permissions/type")
+		end
+	end)
 end
 
 -- Gentle "breathing" idle loop so the background character isn't a flat
@@ -5197,10 +5214,11 @@ do
 	-- Keeping this control explicit prevents it disappearing if a shared row callback fails.
 	local afkModeButton = makeInstance("TextButton", {
 		Name = "AFKModeToggle",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -104, 0.5, 0),
-		Size = UDim2.fromOffset(92, 27),
-		ZIndex = 12,
+		AnchorPoint = Vector2.new(1, 0),
+		-- Float just below the header so it never competes with the three window controls.
+		Position = UDim2.new(1, -12, 0, 48),
+		Size = UDim2.fromOffset(82, 27),
+		ZIndex = 30,
 		BackgroundColor3 = Color3.fromRGB(45, 18, 24),
 		BackgroundTransparency = 0.08,
 		BorderSizePixel = 0,
@@ -5210,7 +5228,7 @@ do
 		TextSize = 11,
 		Font = Enum.Font.GothamBlack,
 		TextXAlignment = Enum.TextXAlignment.Center,
-	}, topBar)
+	}, win)
 	round(afkModeButton, 10)
 	border(afkModeButton, C.accent, 1.4, 0.05)
 	afkModeButton.MouseButton1Click:Connect(function()
