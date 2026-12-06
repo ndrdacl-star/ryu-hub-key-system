@@ -5009,56 +5009,101 @@ do
 		return nil
 	end
 
-	-- Read only inventory detail cards whose action explicitly says "Unequip".
+	-- Read the selected inventory detail card only. The old reader walked too far
+	-- up the UI tree and accidentally picked unrelated buttons such as "Sell Duplicate".
 	local function readEquippedInventoryItems()
-		local found = { ARMOUR = nil, WINGS = nil, PRESENCE = nil }
+		local found = { ARMOUR = {}, WINGS = nil, PRESENCE = nil }
 		local pg = player:FindFirstChildOfClass("PlayerGui")
-		if not pg then return found end
 		local ignored = {
-			["unequip"] = true, ["equip"] = true, ["owned"] = true, ["rarity"] = true,
-			["slot"] = true, ["type"] = true, ["item details"] = true, ["inventory"] = true,
-			["armour"] = true, ["armor"] = true, ["wing"] = true, ["wings"] = true,
-			["presence"] = true, ["legendary"] = true, ["common"] = true, ["rare"] = true,
-			["epic"] = true, ["mythic"] = true,
+			["unequip"] = true, ["equip"] = true, ["owned"] = true, ["legendary"] = true,
+			["common"] = true, ["rare"] = true, ["epic"] = true, ["mythic"] = true,
+			["armor"] = true, ["armour"] = true, ["wing"] = true, ["wings"] = true,
+			["presence"] = true, ["item details"] = true, ["inventory"] = true,
 		}
-		for _, button in ipairs(pg:GetDescendants()) do
-			if (button:IsA("TextButton") or button:IsA("TextLabel")) and string.lower((button.Text or ""):gsub("%s+", "")) == "unequip" then
-				local texts, nodes = {}, {}
-				local node = button
-				for depth = 1, 6 do
-					if not node then break end
-					table.insert(nodes, node)
-					for _, child in ipairs(node:GetDescendants()) do
-						if child:IsA("TextLabel") or child:IsA("TextButton") then
-							local value = (child.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-							if value ~= "" then table.insert(texts, value) end
+		if pg then
+			for _, action in ipairs(pg:GetDescendants()) do
+				if (action:IsA("TextButton") or action:IsA("TextLabel"))
+					and string.lower((action.Text or ""):gsub("%s+", "")) == "unequip" then
+					local node = action.Parent
+					local detailTexts, detailRoot
+					for depth = 1, 7 do
+						if not node then break end
+						local texts = {}
+						for _, child in ipairs(node:GetDescendants()) do
+							if child:IsA("TextLabel") or child:IsA("TextButton") then
+								local value = (child.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+								if value ~= "" then table.insert(texts, value) end
+							end
 						end
-					end
-					node = node.Parent
-				end
-				local joined = string.lower(table.concat(texts, " "))
-				local slot
-				if string.find(joined, "presence", 1, true) then slot = "PRESENCE"
-				elseif string.find(joined, "wing", 1, true) then slot = "WINGS"
-				elseif string.find(joined, "armour", 1, true) or string.find(joined, "armor", 1, true) then slot = "ARMOUR" end
-				if slot and not found[slot] then
-					for _, value in ipairs(texts) do
-						local clean = value:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
-						local lower = string.lower(clean)
-						if #clean > 1 and #clean <= 42 and not ignored[lower]
-							and not string.find(lower, "owned", 1, true)
-							and not string.find(lower, "rarity", 1, true)
-							and not string.find(lower, "slot", 1, true)
-							and not string.find(lower, "type", 1, true)
-							and not string.find(lower, "unequip", 1, true)
-							and not string.find(lower, "equip", 1, true) then
-							found[slot] = clean
+						local joined = table.concat(texts, " ")
+						if string.find(joined, "Type:", 1, true) and string.find(joined, "Slot:", 1, true) then
+							detailTexts, detailRoot = texts, node
 							break
+						end
+						node = node.Parent
+					end
+					if detailTexts then
+						local joined = table.concat(detailTexts, " ")
+						local slotText = string.lower(joined:match("[Ss]lot:%s*([%w%s]+)") or "")
+						local typeText = string.lower(joined:match("[Tt]ype:%s*([%w%s]+)") or "")
+						local slot
+						if string.find(slotText, "presence", 1, true) or string.find(typeText, "aura", 1, true) then
+							slot = "PRESENCE"
+						elseif string.find(slotText, "wing", 1, true) or string.find(typeText, "wing", 1, true) then
+							slot = "WINGS"
+						elseif string.find(slotText, "armor", 1, true) or string.find(slotText, "armour", 1, true)
+							or string.find(typeText, "armor", 1, true) or string.find(typeText, "armour", 1, true) then
+							slot = "ARMOUR"
+						end
+						if slot then
+							local itemName
+						for _, value in ipairs(detailTexts) do
+							local clean = value:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+							local lower = string.lower(clean)
+							if #clean > 2 and #clean <= 48 and not ignored[lower]
+								and not string.find(clean, ":", 1, true)
+								and not string.find(lower, "owned", 1, true)
+								and not string.find(lower, "unequip", 1, true)
+								and not string.find(lower, "equip", 1, true) then
+								itemName = clean
+								break
+							end
+						end
+						if itemName then
+							if slot == "ARMOUR" then
+								local duplicate = false
+								for _, old in ipairs(found.ARMOUR) do if old == itemName then duplicate = true end end
+								if not duplicate then table.insert(found.ARMOUR, itemName) end
+							else
+								found[slot] = itemName
+							end
 						end
 					end
 				end
 			end
 		end
+		-- Use actual character descendants as a fallback for gear/effects attached to the avatar.
+		local character = player.Character
+		if character then
+			for _, obj in ipairs(character:GetDescendants()) do
+				local objectName = obj.Name
+				local lower = string.lower(objectName)
+				if obj:IsA("Accessory") or obj:IsA("Model") then
+					if not found.WINGS and string.find(lower, "wing", 1, true) then found.WINGS = objectName end
+					if string.find(lower, "armor", 1, true) or string.find(lower, "armour", 1, true)
+						or string.find(lower, "helmet", 1, true) or string.find(lower, "crown", 1, true)
+						or string.find(lower, "shield", 1, true) then
+						local duplicate = false
+						for _, old in ipairs(found.ARMOUR) do if old == objectName then duplicate = true end end
+						if not duplicate then table.insert(found.ARMOUR, objectName) end
+					end
+				end
+				if string.match(objectName, "^SPTS_%u+_AURA$") and not found.PRESENCE then
+					found.PRESENCE = objectName:gsub("^SPTS_", ""):gsub("_AURA$", "")
+				end
+			end
+		end
+		if #found.ARMOUR == 0 then found.ARMOUR = nil else found.ARMOUR = table.concat(found.ARMOUR, ", ") end
 		return found
 	end
 
@@ -5139,7 +5184,9 @@ do
 				afkPanel.Position = UDim2.new(0.5, -117 * panelScale, 0.5, 0)
 				equipmentPanel.Position = UDim2.new(0.5, 232 * panelScale, 0.5, 0)
 				local equippedItems = readEquippedInventoryItems()
-				for slot, label in pairs(equipmentRows) do label.Text = equippedItems[slot] or "NONE / NOT EQUIPPED" end
+				for slot, label in pairs(equipmentRows) do
+					label.Text = equippedItems[slot] or "OPEN INVENTORY TO SYNC"
+				end
 				afkWingsStatus.Text = "WINGS: " .. tostring(equippedItems.WINGS or "NOT DETECTED")
 				afkPresenceStatus.Text = "PRESENCE: " .. tostring(equippedItems.PRESENCE or readEquippedPresence() or "NOT DETECTED")
 				task.wait(0.25)
