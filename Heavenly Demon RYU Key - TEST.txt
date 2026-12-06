@@ -4842,9 +4842,11 @@ do
 		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9011,
 	}, afkPanel)
 
+	local previewModel, previewBasePivot
 	local function refreshAvatarPreview()
 		if not avatarViewport.Parent then return end
 		avatarWorld:ClearAllChildren()
+		previewModel, previewBasePivot = nil, nil
 		local character = player.Character
 		if not character then return end
 		local ok, clone = pcall(function() character.Archivable = true; return character:Clone() end)
@@ -4854,11 +4856,19 @@ do
 			elseif obj:IsA("BasePart") then obj.Anchored = true; obj.CanCollide = false end
 		end
 		clone.Parent = avatarWorld
-		local head = clone:FindFirstChild("Head")
-		local root = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart
-		local focus = head and head.Position or (root and root.Position) or Vector3.new()
-		avatarCamera.CFrame = CFrame.lookAt(focus + Vector3.new(0, 0.5, 6), focus + Vector3.new(0, 0.5, 0))
-		avatarCamera.FieldOfView = 36
+		local boxCFrame, boxSize = clone:GetBoundingBox()
+		local center = boxCFrame.Position
+		local fov = 34
+		avatarCamera.FieldOfView = fov
+		local viewportSize = avatarViewport.AbsoluteSize
+		local aspect = math.max(viewportSize.X / math.max(viewportSize.Y, 1), 0.5)
+		local verticalFit = boxSize.Y
+		local horizontalFit = boxSize.X / aspect
+		local fitSize = math.max(verticalFit, horizontalFit, boxSize.Z) * 1.12
+		local distance = (fitSize * 0.5) / math.tan(math.rad(fov * 0.5)) + boxSize.Z * 0.5
+		avatarCamera.CFrame = CFrame.lookAt(center + Vector3.new(0, boxSize.Y * 0.035, distance), center)
+		previewModel = clone
+		previewBasePivot = clone:GetPivot()
 	end
 
 	local function readOwnTitle()
@@ -4969,8 +4979,23 @@ do
 				afkPresenceStatus.Text = "PRESENCE: " .. tostring(presence or "NONE / NOT DETECTED")
 				local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800, 600)
 				afkPanelScale.Scale = math.clamp(math.min((viewport.X - 24) / 450, (viewport.Y - 24) / 270), 0.55, 1)
+				task.wait(0.25)
+			else
+				task.wait(0.75)
 			end
-			task.wait(1)
+		end
+	end)
+	-- Smooth full-body avatar turntable rotation.
+	task.spawn(function()
+		local angle = 0
+		while gui.Parent and isCurrent() do
+			if previewModel and previewModel.Parent and previewBasePivot then
+				angle = (angle + math.rad(1.1)) % (math.pi * 2)
+				local pivot = previewBasePivot
+				local center = pivot.Position
+				previewModel:PivotTo(CFrame.new(center) * CFrame.Angles(0, angle, 0) * CFrame.new(-center) * pivot)
+			end
+			task.wait(0.03)
 		end
 	end)
 	-- Separate AFK Farm Settings window: remains available above the black overlay.
