@@ -1,5 +1,5 @@
 --// =====================================================================
---// RYU Hub - Auto Training / Quest Recovery / Stat & Token Estimators
+--// HEAVENLY DEMON CULT - Auto Training / Quest Recovery / Stat & Token Estimators
 --// =====================================================================
 
 local Players = game:GetService("Players")
@@ -297,7 +297,7 @@ local TWEEN_MED    = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDire
 local TWEEN_WINDOW = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 --// =====================================================================
---// RYU HUB - Key Verification Gate
+--// HEAVENLY DEMON CULT - Key Verification Gate
 --// Nothing below this block (hub GUI, features, config resume) runs until
 --// the backend confirms a key.
 --// =====================================================================
@@ -383,7 +383,7 @@ local function runKeyGate()
 		}, window)
 	end
 
-	label("RYU HUB", 16, 28, 24, C.accent, Enum.Font.GothamBlack)
+	label("HEAVENLY DEMON CULT", 16, 28, 24, C.accent, Enum.Font.GothamBlack)
 	label("Demonic Sect  •  Key Verification", 46, 16, 11, C.sub, Enum.Font.GothamBold)
 
 	local function textBox(y, height, placeholder)
@@ -583,7 +583,7 @@ local function runKeyGate()
 		task.spawn(function()
 			local ok, err = pcall(action)
 			if not ok then
-				warn("[RYU HUB] Key system error: " .. tostring(err))
+				warn("[HEAVENLY DEMON CULT] Key system error: " .. tostring(err))
 				setStatus("Something went wrong. Please try again.", COLOR_ERROR)
 			end
 			setBusy(false)
@@ -656,7 +656,7 @@ local function runKeyGate()
 			keyBox.Text = ""
 			-- the server checks it again next run, so only permanent keys keep working
 			pcall(function() writefile(KEY_FILE, key) end)
-			setStatus("Key accepted. Loading RYU HUB...", COLOR_OK)
+			setStatus("Key accepted. Loading HEAVENLY DEMON CULT...", COLOR_OK)
 			verified = true
 		end)
 	end
@@ -3932,6 +3932,48 @@ do
 	end)
 end
 
+-- Heavenly Demon Cult side sigils: restrained crimson/gold energy rails.
+-- Decorative only; kept behind interactive controls.
+do
+	local function makeSideSigil(anchorX)
+		local rail = makeInstance("Frame", {
+			Name = "CultSideSigil",
+			AnchorPoint = Vector2.new(anchorX, 0.5),
+			Position = UDim2.new(anchorX, anchorX == 0 and 5 or -5, 0.57, 0),
+			Size = UDim2.new(0, 2, 0.68, 0),
+			BackgroundColor3 = Color3.fromRGB(185, 43, 57),
+			BackgroundTransparency = 0.22,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+		}, win)
+		makeInstance("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(92, 24, 34)),
+				ColorSequenceKeypoint.new(0.48, Color3.fromRGB(232, 73, 83)),
+				ColorSequenceKeypoint.new(0.72, Color3.fromRGB(194, 151, 83)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(92, 24, 34)),
+			}),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.22, 0.18),
+				NumberSequenceKeypoint.new(0.78, 0.18),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}, rail)
+		task.spawn(function()
+			while rail.Parent do
+				tween(rail, TweenInfo.new(2.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { BackgroundTransparency = 0.48 })
+				task.wait(2.8)
+				if not rail.Parent then break end
+				tween(rail, TweenInfo.new(2.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { BackgroundTransparency = 0.12 })
+				task.wait(2.8)
+			end
+		end)
+	end
+	makeSideSigil(0)
+	makeSideSigil(1)
+end
 if CONFIG.BACKGROUND_IMAGE ~= "" then
 	local bgImg = makeInstance("ImageLabel", {
 		Name = "UIBackgroundImage",
@@ -4431,7 +4473,7 @@ local function buildMainOverview()
 		Position = UDim2.fromOffset(14, 10),
 		Size = UDim2.new(1, -28, 0, 22),
 		BackgroundTransparency = 1,
-		Text = "RYU HUB  /  OVERVIEW",
+		Text = "HEAVENLY DEMON CULT  /  OVERVIEW",
 		TextColor3 = C.accent,
 		TextSize = 13,
 		Font = Enum.Font.GothamBlack,
@@ -4706,7 +4748,7 @@ do
 
 	makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(12, 9), Size = UDim2.new(1, -24, 0, 20),
-		BackgroundTransparency = 1, Text = "RYU HUB  •  AFK STATUS",
+		BackgroundTransparency = 1, Text = "HEAVENLY DEMON CULT  •  AFK STATUS",
 		TextColor3 = C.accent, TextSize = 12, Font = Enum.Font.GothamBlack,
 		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9011,
 	}, afkPanel)
@@ -9227,7 +9269,7 @@ local WIKI_SECTIONS = {
 		{ "Number abbreviations", "Use the Number Abbreviations page to understand K, M, B, T, Qa and larger values." },
 		{ "Game updates", "Requirements, multipliers and prices are community-tested and may change after updates." },
 	}},
-	{ Key = "RYU Hub", Icon = "🐉", Title = "RYU Hub Reference", Description = "How the hub's tools relate to the game guide.", Url = WIKI_BASE, Items = {
+	{ Key = "Heavenly Demon Cult", Icon = "🐉", Title = "Heavenly Demon Cult Reference", Description = "How the hub's tools relate to the game guide.", Url = WIKI_BASE, Items = {
 		{ "Location", "Use the Location page for configured stat and NPC farming spots." },
 		{ "Auto Farm Stats", "Contains the hub's stat and token estimators and supported training controls." },
 		{ "Auto Farm NPC", "Contains the hub's configured NPC targets and farming options." },
@@ -13274,7 +13316,7 @@ round(wikiIntro, 14)
 border(wikiIntro, C.accent, 1, 0.35)
 makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 0, 22),
-	BackgroundTransparency = 1, Text = "🐉  RYU HUB  •  SPTS FIELD GUIDE",
+	BackgroundTransparency = 1, Text = "🐉  HEAVENLY DEMON CULT  •  SPTS FIELD GUIDE",
 	TextColor3 = C.text, TextSize = 13, Font = Enum.Font.GothamBold,
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, wikiIntro)
