@@ -4792,7 +4792,7 @@ do
 		Position = UDim2.fromOffset(14, 76),
 		Size = UDim2.new(1, -28, 0, 18),
 		BackgroundTransparency = 1,
-		Text = "SELECT FARMING GOALS",
+		Text = "AFK SESSION STATUS",
 		TextColor3 = C.text,
 		TextSize = 10,
 		Font = Enum.Font.GothamBold,
@@ -4805,7 +4805,7 @@ do
 		Size = UDim2.new(1, -28, 0, 48),
 		BackgroundColor3 = Color3.fromRGB(25, 25, 29),
 		BackgroundTransparency = 0.05,
-		Text = "Choose the activities you want included.\nSelections are saved here; automation is wired in the next stage.",
+		Text = "AFK farming goals are configured from the main AFK Farm page.",
 		TextColor3 = C.sub,
 		TextSize = 9,
 		Font = Enum.Font.Gotham,
@@ -4855,10 +4855,8 @@ do
 		end)
 	end
 
-	makeAfkModeButton("NPC FARMING", "NPC", 1, false)
-	makeAfkModeButton("STATS FARMING", "STATS", 2, false)
-	makeAfkModeButton("MAIN QUESTS", "QUESTS", 3, false)
-	makeAfkModeButton("AUTO PROGRESSION", "AUTO", 4, true)
+	-- Farming choices now live on the AFK Farm navigation page, not on the black-screen monitor.
+	-- Keep the state refresh helper for compatibility with the automation bridge.
 
 	-- AFK REPUTATION TRACKER with optional Sphere Punch targeting.
 	do
