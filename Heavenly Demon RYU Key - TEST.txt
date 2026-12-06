@@ -4746,6 +4746,59 @@ do
 		Visible = false, Active = true, ZIndex = 9010,
 	}, gui)
 	round(afkPanel, 16)
+	-- Separate equipment window beside the live stats panel.
+	local equipmentPanel = makeInstance("Frame", {
+		Name = "AFKEquippedItemsPanel", AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(220, 270),
+		BackgroundColor3 = Color3.fromRGB(10, 9, 12), BorderSizePixel = 0,
+		Visible = false, Active = true, ZIndex = 9010,
+	}, gui)
+	round(equipmentPanel, 16)
+	border(equipmentPanel, Color3.fromRGB(150, 38, 51), 1.5, 0.04)
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(12, 10), Size = UDim2.new(1, -24, 0, 22),
+		BackgroundTransparency = 1, Text = "CULT EQUIPMENT",
+		TextColor3 = Color3.fromRGB(224, 178, 91), TextSize = 12, Font = Enum.Font.GothamBlack,
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9011,
+	}, equipmentPanel)
+	makeInstance("Frame", {
+		Position = UDim2.fromOffset(12, 38), Size = UDim2.new(1, -24, 0, 2),
+		BackgroundColor3 = Color3.fromRGB(176, 43, 58), BorderSizePixel = 0, ZIndex = 9011,
+	}, equipmentPanel)
+	local equipmentRows = {}
+	for index, slot in ipairs({ {"ARMOUR", "🛡️"}, {"WINGS", "🪽"}, {"PRESENCE", "✨"} }) do
+		local card = makeInstance("Frame", {
+			Position = UDim2.fromOffset(12, 50 + (index - 1) * 68),
+			Size = UDim2.new(1, -24, 0, 58), BackgroundColor3 = Color3.fromRGB(22, 19, 23),
+			BorderSizePixel = 0, ZIndex = 9011,
+		}, equipmentPanel)
+		round(card, 8)
+		border(card, Color3.fromRGB(111, 42, 51), 1, 0.32)
+		makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(8, 5), Size = UDim2.fromOffset(25, 22),
+			BackgroundTransparency = 1, Text = slot[2], TextSize = 16, Font = Enum.Font.GothamBold,
+			ZIndex = 9012,
+		}, card)
+		makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(36, 5), Size = UDim2.new(1, -44, 0, 13),
+			BackgroundTransparency = 1, Text = slot[1], TextColor3 = Color3.fromRGB(190, 145, 83),
+			TextSize = 8, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 9012,
+		}, card)
+		local value = makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(36, 21), Size = UDim2.new(1, -44, 0, 29),
+			BackgroundTransparency = 1, Text = "NOT DETECTED", TextColor3 = Color3.fromRGB(245, 239, 231),
+			TextSize = 10, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+			TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9012,
+		}, card)
+		equipmentRows[slot[1]] = value
+	end
+	local equipmentHint = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(12, 258), Size = UDim2.new(1, -24, 0, 9),
+		BackgroundTransparency = 1, Text = "SHOWING EQUIPPED ITEMS ONLY",
+		TextColor3 = Color3.fromRGB(145, 126, 119), TextSize = 6, Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 9012,
+	}, equipmentPanel)
 	border(afkPanel, Color3.fromRGB(150, 38, 51), 1.5, 0.04)
 	local afkPanelScale = makeInstance("UIScale", { Scale = 1 }, afkPanel)
 	makeInstance("TextLabel", {
@@ -4950,6 +5003,59 @@ do
 		return nil
 	end
 
+	-- Read only inventory detail cards whose action explicitly says "Unequip".
+	local function readEquippedInventoryItems()
+		local found = { ARMOUR = nil, WINGS = nil, PRESENCE = nil }
+		local pg = player:FindFirstChildOfClass("PlayerGui")
+		if not pg then return found end
+		local ignored = {
+			["unequip"] = true, ["equip"] = true, ["owned"] = true, ["rarity"] = true,
+			["slot"] = true, ["type"] = true, ["item details"] = true, ["inventory"] = true,
+			["armour"] = true, ["armor"] = true, ["wing"] = true, ["wings"] = true,
+			["presence"] = true, ["legendary"] = true, ["common"] = true, ["rare"] = true,
+			["epic"] = true, ["mythic"] = true,
+		}
+		for _, button in ipairs(pg:GetDescendants()) do
+			if (button:IsA("TextButton") or button:IsA("TextLabel")) and string.lower((button.Text or ""):gsub("%s+", "")) == "unequip" then
+				local texts, nodes = {}, {}
+				local node = button
+				for depth = 1, 6 do
+					if not node then break end
+					table.insert(nodes, node)
+					for _, child in ipairs(node:GetDescendants()) do
+						if child:IsA("TextLabel") or child:IsA("TextButton") then
+							local value = (child.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+							if value ~= "" then table.insert(texts, value) end
+						end
+					end
+					node = node.Parent
+				end
+				local joined = string.lower(table.concat(texts, " "))
+				local slot
+				if string.find(joined, "presence", 1, true) then slot = "PRESENCE"
+				elseif string.find(joined, "wing", 1, true) then slot = "WINGS"
+				elseif string.find(joined, "armour", 1, true) or string.find(joined, "armor", 1, true) then slot = "ARMOUR" end
+				if slot and not found[slot] then
+					for _, value in ipairs(texts) do
+						local clean = value:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+						local lower = string.lower(clean)
+						if #clean > 1 and #clean <= 42 and not ignored[lower]
+							and not string.find(lower, "owned", 1, true)
+							and not string.find(lower, "rarity", 1, true)
+							and not string.find(lower, "slot", 1, true)
+							and not string.find(lower, "type", 1, true)
+							and not string.find(lower, "unequip", 1, true)
+							and not string.find(lower, "equip", 1, true) then
+							found[slot] = clean
+							break
+						end
+					end
+				end
+			end
+		end
+		return found
+	end
+
 	local function getNextStatMilestone(value)
 		for _, target in ipairs({ 1e3, 1e6, 1e9, 1e12, 1e15, 1e18, 1e21 }) do
 			if value < target then return target end
@@ -4978,6 +5084,7 @@ do
 		afkState.enabled = enabled == true
 		afkOverlay.Visible = afkState.enabled
 		afkPanel.Visible = afkState.enabled
+		equipmentPanel.Visible = afkState.enabled
 		afkToggle.Visible = afkState.enabled
 		win.Visible = not afkState.enabled
 		if afkState.enabled then
@@ -5019,7 +5126,14 @@ do
 				local presence = readEquippedPresence()
 				afkPresenceStatus.Text = "PRESENCE: " .. tostring(presence or "NONE / NOT DETECTED")
 				local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800, 600)
-				afkPanelScale.Scale = math.clamp(math.min((viewport.X - 24) / 450, (viewport.Y - 24) / 270), 0.55, 1)
+				local panelScale = math.clamp(math.min((viewport.X - 24) / 684, (viewport.Y - 24) / 270), 0.45, 1)
+				afkPanelScale.Scale = panelScale
+				local equipmentScale = equipmentPanel:FindFirstChildOfClass("UIScale")
+				if not equipmentScale then equipmentScale = makeInstance("UIScale", { Scale = panelScale }, equipmentPanel) else equipmentScale.Scale = panelScale end
+				afkPanel.Position = UDim2.new(0.5, -117 * panelScale, 0.5, 0)
+				equipmentPanel.Position = UDim2.new(0.5, 232 * panelScale, 0.5, 0)
+				local equippedItems = readEquippedInventoryItems()
+				for slot, label in pairs(equipmentRows) do label.Text = equippedItems[slot] or "NONE / NOT EQUIPPED" end
 				task.wait(0.25)
 			else
 				task.wait(0.75)
