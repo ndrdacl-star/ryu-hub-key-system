@@ -32,6 +32,8 @@ local CONFIG = {
 	SUBTITLE              = "Hub",
 	AUTO_RESPAWN          = false,
 	RETURN_ON_RESPAWN     = true,
+	RESPAWN_TRAIN_DELAY_ENABLED = false, -- optional wait before returning to a training area after death
+	RESPAWN_TRAIN_DELAY   = 5,     -- selectable delay: 5-15 seconds
 	AUTO_SATH_QUEST       = false,
 	AUTO_QUEST_IDLE_RECOVERY = true, -- re-claim and re-apply a stat quest if its stat stops increasing
 	AUTO_QUEST_IDLE_SECONDS  = 30,   -- no stat gain for this long before recovery
@@ -3380,6 +3382,19 @@ local function returnToSpot(info)
 		QUEST_API.flyToNpc(not info.Long)
 		return
 	end
+	if CONFIG.RESPAWN_TRAIN_DELAY_ENABLED then
+		local delay = math.clamp(math.floor(tonumber(CONFIG.RESPAWN_TRAIN_DELAY) or 5), 5, 15)
+		pushLog(string.format("Waiting %ds before returning to training area", delay))
+		local deadline = os.clock() + delay
+		while isCurrent() and mySerial == returnSerial and os.clock() < deadline do
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not (hum and hum.Health > 0) then return end
+			task.wait(0.1)
+		end
+		if not isCurrent() or mySerial ~= returnSerial then return end
+	end
+
 	if statFarmEnabled and CONFIG.FLY_TO_STAT then
 		QUEST_API.statReady = false
 		QUEST_API.flyToStat()
@@ -3615,6 +3630,8 @@ local function collectConfig()
 		Version = 1,
 		AUTO_RESPAWN = CONFIG.AUTO_RESPAWN,
 		RETURN_ON_RESPAWN = CONFIG.RETURN_ON_RESPAWN,
+		RESPAWN_TRAIN_DELAY_ENABLED = CONFIG.RESPAWN_TRAIN_DELAY_ENABLED,
+		RESPAWN_TRAIN_DELAY = CONFIG.RESPAWN_TRAIN_DELAY,
 		AUTO_SATH_QUEST = CONFIG.AUTO_SATH_QUEST,
 		AUTO_QUEST_IDLE_RECOVERY = CONFIG.AUTO_QUEST_IDLE_RECOVERY,
 		AUTO_QUEST_IDLE_SECONDS = CONFIG.AUTO_QUEST_IDLE_SECONDS,
@@ -3726,6 +3743,11 @@ local function loadConfig()
 
 	CONFIG.AUTO_RESPAWN = bool("AUTO_RESPAWN", CONFIG.AUTO_RESPAWN)
 	CONFIG.RETURN_ON_RESPAWN = bool("RETURN_ON_RESPAWN", CONFIG.RETURN_ON_RESPAWN)
+	CONFIG.RESPAWN_TRAIN_DELAY_ENABLED = bool("RESPAWN_TRAIN_DELAY_ENABLED", CONFIG.RESPAWN_TRAIN_DELAY_ENABLED)
+	do
+		local delay = tonumber(data.RESPAWN_TRAIN_DELAY)
+		if delay then CONFIG.RESPAWN_TRAIN_DELAY = math.clamp(math.floor(delay + 0.5), 5, 15) end
+	end
 	CONFIG.AUTO_SATH_QUEST = bool("AUTO_SATH_QUEST", CONFIG.AUTO_SATH_QUEST)
 	CONFIG.AUTO_QUEST_IDLE_RECOVERY = bool("AUTO_QUEST_IDLE_RECOVERY", CONFIG.AUTO_QUEST_IDLE_RECOVERY)
 	do
@@ -5663,6 +5685,18 @@ do
 end
 addSyncedToggle(mainPage, 1, "🔄", "Auto Respawn", RESPAWN_DESC, "AUTO_RESPAWN", "Auto Respawn")
 addSyncedToggle(mainPage, 2, "↩", "Return & Re-Equip on Respawn", RETURN_DESC, "RETURN_ON_RESPAWN", "Return & Re-Equip on Respawn")
+addSyncedToggle(mainPage, 4, "⏱", "Respawn Return Delay", "Wait before returning to your training area after death. Choose the delay below; NPC farm keeps its separate wait.", "RESPAWN_TRAIN_DELAY_ENABLED", "Respawn Return Delay")
+makeSearchDropdownRow(mainPage, 7, "⌛", "Training Return Delay", "Select how long to wait after respawning (5-15 seconds).", function()
+	local items = {}
+	for seconds = 5, 15 do table.insert(items, { Name = tostring(seconds) .. " seconds", Value = seconds }) end
+	return items
+end, math.clamp((tonumber(CONFIG.RESPAWN_TRAIN_DELAY) or 5) - 4, 1, 11), function(item)
+	if item and item.Value then
+		CONFIG.RESPAWN_TRAIN_DELAY = math.clamp(item.Value, 5, 15)
+		pushLog("Training return delay set to " .. tostring(CONFIG.RESPAWN_TRAIN_DELAY) .. "s")
+		if CONFIG.AUTO_SAVE_ENABLED then pcall(saveConfig, true) end
+	end
+end)
 local _, setMainAutoExec = makeToggleRow(mainPage, 3, "⚡", "Auto Execute", AUTOEXEC_DESC, CONFIG.AUTO_EXECUTE_ENABLED, function(val)
 	setAutoExecuteState(val, false)
 end)
