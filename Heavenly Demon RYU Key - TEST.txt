@@ -6184,7 +6184,7 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 	2,
 	"◎",
 	"NPC Spot",
-	"Flies to the spot (or teleports once if Fly To NPC Spot is OFF); never locks your movement.",
+	"[SAFER] Pick one NPC type; Multi NPC Farm is riskier because it rotates across extra areas.",
 	function() return CONFIG.NPC_FARM_SPOTS end,
 	selectedNpcIndex,
 	function(idx, spot)
@@ -6199,7 +6199,7 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 		if npcFarmEnabled then
 			local pos = spot.Position + CONFIG.SPOT_OFFSET
 			recordGrindState(pos, spot.Name, nil)
-			if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+			if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 				QUEST_API.npcReady = false
 				npcTargetStatus.Text = "Target: " .. spot.Name .. " (Flying...)"
 				QUEST_API.flyToNpc(false)
@@ -6269,7 +6269,7 @@ makeToggleRow(
 -- Multi-stop controls are locally scoped to protect Luau's 200-register limit.
 do
 makeToggleRow(
-	farmPage, 3, "⇄", "Multi NPC Farm (Max 3)",
+	farmPage, 7, "⇄", "Multi NPC Farm (Max 3)",
 	"[RISKIER] Rotates through up to three selected NPC areas after each confirmed NPC death.",
 	false,
 	function(on)
@@ -6318,12 +6318,12 @@ local function setMultiNpcSelection(slot, idx, spot)
 end
 
 local _, setNpcSlot2 = makeSearchDropdownRow(
-	farmPage, 4, "②", "NPC Stop 2", "[RISKIER] Optional second stop; adds another area to the rotation.",
+	farmPage, 8, "②", "NPC Stop 2", "[RISKIER] Optional second stop; adds another area to the rotation.",
 	function() return CONFIG.NPC_FARM_SPOTS end, CONFIG._RYU_MULTI_NPC_STATE.indices[2],
 	function(idx, spot) setMultiNpcSelection(2, idx, spot) end
 )
 local _, setNpcSlot3 = makeSearchDropdownRow(
-	farmPage, 5, "③", "NPC Stop 3", "[RISKIER] Optional third stop; adds another area to the rotation.",
+	farmPage, 9, "③", "NPC Stop 3", "[RISKIER] Optional third stop; adds another area to the rotation.",
 	function() return CONFIG.NPC_FARM_SPOTS end, CONFIG._RYU_MULTI_NPC_STATE.indices[3],
 	function(idx, spot) setMultiNpcSelection(3, idx, spot) end
 )
@@ -6374,7 +6374,7 @@ do
 		Position = UDim2.fromOffset(52, 7),
 		Size = UDim2.new(1, -132, 0, 18),
 		BackgroundTransparency = 1,
-		Text = "NPC Tween Speed  •  higher = riskier",
+		Text = "NPC Tween Speed",
 		TextColor3 = C.text,
 		TextSize = 13,
 		Font = Enum.Font.GothamBold,
@@ -6389,6 +6389,16 @@ do
 		TextSize = 11,
 		Font = Enum.Font.GothamBold,
 		TextXAlignment = Enum.TextXAlignment.Right,
+	}, row)
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(52, 25),
+		Size = UDim2.new(1, -64, 0, 14),
+		BackgroundTransparency = 1,
+		Text = "SAFER: 20–150 studs/s  •  RISKIER: 151–1,500 studs/s",
+		TextColor3 = C.sub,
+		TextSize = 9,
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
 	}, row)
 	local track = makeInstance("TextButton", {
 		Position = UDim2.new(0, 52, 0, 43),
@@ -6506,11 +6516,11 @@ QUEST_API.selectNpc = function(name)
 				if npcFarmEnabled then
 					local pos = spot.Position + CONFIG.SPOT_OFFSET
 					recordGrindState(pos, spot.Name, nil)
-					if CONFIG.FLY_TO_NPC and QUEST_API.flyToNpc then
+					if CONFIG.FLY_TO_NPC and not CONFIG.NPC_INSTANT_TP and QUEST_API.flyToNpc then
 						QUEST_API.npcReady = false
 						QUEST_API.flyToNpc(false)
 					else
-						teleportOnceToPosition(pos)
+						teleportOnceToPosition(pos, CONFIG.NPC_INSTANT_TP)
 					end
 				end
 				npcTargetStatus.Text = "Target: " .. spot.Name .. (npcFarmEnabled and " (Scanning)" or " (Idle)")
