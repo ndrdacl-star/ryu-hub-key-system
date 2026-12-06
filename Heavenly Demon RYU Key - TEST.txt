@@ -14115,6 +14115,7 @@ do
 			end
 		)
 
+		do -- isolate Auto Invisible locals to stay below Luau register limit
 		local invisible, invisWatch = false, false
 		local invisOn, invisRun = false, 0
 		local function watchInvisible()
@@ -14178,6 +14179,7 @@ do
 				pushLog("Limitless Teleport: " .. (val and "ON (press V)" or "OFF"))
 			end
 		)
+		end -- end Auto Invisible local scope
 	end
 end
 
