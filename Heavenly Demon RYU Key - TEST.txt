@@ -5020,28 +5020,24 @@ genv.RYU_HUB_AFK_STATE = genv.RYU_HUB_AFK_STATE or {
     customFarming = false,
 }
 local mainPage = pages["Dashboard"]
--- Reputation targeting and Sphere Auto Kill are also available from the normal UI (AFK mode is not required).
-local reputationSideVillain = genv.RYU_HUB_AFK_STATE.reputationTarget == "VILLAIN"
-makeToggleRow(mainPage, 5, "⚖", "Target Villain Reputation",
-	"OFF = HERO target; ON = VILLAIN target. Select the reputation side before enabling Sphere Auto Kill.",
-	reputationSideVillain, function(value)
-		reputationSideVillain = value == true
-		if genv.RYU_HUB_AFK_STATE.setReputationTarget then
-            genv.RYU_HUB_AFK_STATE.setReputationTarget(reputationSideVillain and "VILLAIN" or "HERO")
-        else
-            genv.RYU_HUB_AFK_STATE.reputationTarget = reputationSideVillain and "VILLAIN" or "HERO"
-        end
-		pushLog("Reputation target: " .. (reputationSideVillain and "VILLAIN" or "HERO"))
+-- Reputation category selector (leaderboard title based).
+local repCategories = { "VILLAIN", "INNOCENT", "HERO" }
+local repCategory = genv.RYU_HUB_AFK_STATE.reputationTarget or "VILLAIN"
+if not table.find(repCategories, repCategory) then repCategory = "VILLAIN" end
+genv.RYU_HUB_AFK_STATE.reputationTarget = repCategory
+makeActionRow(mainPage, 5, "⚖", "Cycle Reputation Target", 
+	"Cycles VILLAIN (negative titles), INNOCENT, and HERO (positive titles).",
+	"Next", function()
+	local idx = table.find(repCategories, repCategory) or 1
+	repCategory = repCategories[(idx % #repCategories) + 1]
+	genv.RYU_HUB_AFK_STATE.reputationTarget = repCategory
+	pushLog("Reputation target category: " .. repCategory)
 	end)
 makeToggleRow(mainPage, 6, "🎯", "Sphere Auto Kill",
-	"Approaches the selected Hero/Villain target and uses Sphere Punch. Works with the normal UI; AFK mode is optional.",
-	genv.RYU_HUB_AFK_STATE.autoKillEnabled == true, function(value)
-        if genv.RYU_HUB_AFK_STATE.setAutoKillEnabled then
-            genv.RYU_HUB_AFK_STATE.setAutoKillEnabled(value)
-        else
-            genv.RYU_HUB_AFK_STATE.autoKillEnabled = value == true
-        end
-		pushLog("Reputation Sphere Auto Kill: " .. (value and "ON" or "OFF"))
+	"Player auto-attack is not enabled. Use the reputation scanner to detect matching players safely.",
+	false, function(value)
+	genv.RYU_HUB_AFK_STATE.autoKillEnabled = false
+	pushLog("Player auto-attack is unavailable; reputation detection remains available.")
 	end)
 addSyncedToggle(mainPage, 1, "🔄", "Auto Respawn", RESPAWN_DESC, "AUTO_RESPAWN", "Auto Respawn")
 addSyncedToggle(mainPage, 2, "↩", "Return & Re-Equip on Respawn", RETURN_DESC, "RETURN_ON_RESPAWN", "Return & Re-Equip on Respawn")
@@ -13775,14 +13771,51 @@ do
 		return ok and pivot or nil
 	end
 
-	local function findNearbyPlayer()
+	-- Read each player's visible leaderboard status by locating their name and
+	-- a recognized title in the same nearby UI row/container.
+	local function getLeaderboardCategory(other)
+		local pg = player:FindFirstChildOfClass("PlayerGui")
+		if not pg then return nil end
+		local names = { [string.lower(other.Name)] = true, [string.lower(other.DisplayName)] = true }
+		local positive = { protector=true, guardian=true, superhero=true, punisher=true, lightbringer=true, saint=true, paragon=true, lionheart=true, ["chosen one"]=true, liberator=true, ["one with glory"]=true, wonderbringer=true, benefactor=true, executioner=true, morningstar=true, ["flames of fire"]=true, ["blinding lights"]=true, ["peace dominion"]=true, constellations=true, ["supreme unknown"]=true, ["eternal life"]=true, ["savior of worlds"]=true }
+		local negative = { lawbreaker=true, criminal=true, supervillain=true, devilish=true, satanic=true, hellish=true, death=true, archdemon=true, ["the devourer"]=true, ["wicked revengers"]=true, soulcounter=true, ["the dark sun"]=true, ["infernal judge"]=true, ["the last nemesis"]=true, ["minister of chaos"]=true, ["great disaster"]=true, ["ruler of all evil"]=true, ["inferno furies"]=true, warmaster=true, ["lord of calamity"]=true, ["false god"]=true, ["harbinger of doom"]=true }
+		for _, nameLabel in ipairs(pg:GetDescendants()) do
+			if nameLabel:IsA("TextLabel") or nameLabel:IsA("TextButton") then
+				local nameText = string.lower((nameLabel.Text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+				if names[nameText] then
+					local row = nameLabel.Parent
+					for _ = 1, 4 do
+						if not row then break end
+						for _, cell in ipairs(row:GetDescendants()) do
+							if cell ~= nameLabel and (cell:IsA("TextLabel") or cell:IsA("TextButton")) then
+								local title = string.lower((cell.Text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+								if title == "innocent" then return "INNOCENT" end
+								if positive[title] then return "HERO" end
+								if negative[title] then return "VILLAIN" end
+							end
+						end
+						row = row.Parent
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function findMatchingReputationPlayer()
 		local myPos = getPos(player.Character)
 		if not myPos then return nil end
+		local wanted = genv.RYU_HUB_AFK_STATE.reputationTarget or "VILLAIN"
 		for _, other in ipairs(Players:GetPlayers()) do
-			if other ~= player then
+			if other ~= player and not isFriend(other) and getLeaderboardCategory(other) == wanted then
 				local pos = getPos(other.Character)
-				if pos and (pos - myPos).Magnitude <= CONFIG.AUTO_HOP_RADIUS and not isFriend(other) then
-					return other
+				local hum = other.Character and other.Character:FindFirstChildOfClass("Humanoid")
+				if pos and hum and hum.Health > 0 then
+					local distance = (pos - myPos).Magnitude
+					genv.RYU_HUB_AFK_STATE.lastReputationSeenAt = os.clock()
+					genv.RYU_HUB_AFK_STATE.lastReputationTarget = other.Name
+					genv.RYU_HUB_AFK_STATE.lastReputationDistance = math.floor(distance + 0.5)
+					return other, distance
 				end
 			end
 		end
@@ -13940,12 +13973,17 @@ do
 		while gui.Parent and isCurrent() do
 			task.wait(1)
 			if continuousHopEnabled and not hopping then
-				local wanted = afkState.reputationTarget
+				local wanted = genv.RYU_HUB_AFK_STATE.reputationTarget
+				local found = findMatchingReputationPlayer()
 				if wanted and wanted ~= "OFF" then
-					local lastSeen = afkState.lastReputationSeenAt or repSearchStartedAt
-					if os.clock() - lastSeen >= 20 then
+					if found then
 						repSearchStartedAt = os.clock()
-						doHop("no " .. wanted .. " players found for 20 seconds")
+					else
+						local lastSeen = genv.RYU_HUB_AFK_STATE.lastReputationSeenAt or repSearchStartedAt
+						if os.clock() - lastSeen >= 20 then
+							repSearchStartedAt = os.clock()
+							doHop("no " .. wanted .. " players found for 20 seconds")
+						end
 					end
 				elseif os.clock() >= continuousHopNextAt then
 					continuousHopNextAt = os.clock() + 60
