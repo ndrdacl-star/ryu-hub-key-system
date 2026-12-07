@@ -2536,12 +2536,15 @@ do
 			})
 			local computed = pcall(function() path:ComputeAsync(hrp.Position, target) end)
 			local hasPath = computed and path.Status == Enum.PathStatus.Success
-			local waypoints
-			if hasPath then
-				waypoints = path:GetWaypoints()
-			else
-				waypoints = { { Position = target, Action = Enum.PathWaypointAction.Walk } }
+			if not hasPath then
+				-- Never walk directly to the destination when pathfinding fails:
+				-- that causes the character to push into walls and obstacles.
+				path:Destroy()
+				replans += 1
+				if alive() and replans < maxReplans then task.wait(0.25) end
+				continue
 			end
+			local waypoints = path:GetWaypoints()
 
 			local blocked, currentWaypoint = false, 1
 			local conn
