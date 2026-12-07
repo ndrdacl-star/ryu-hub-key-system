@@ -2584,6 +2584,8 @@ do
 		local cam = workspace.CurrentCamera
 		camDir = cam.CFrame.LookVector
 		cameraFocus = hrp.Position + camDir * 30
+		local smoothedCamera = cam.CFrame
+		local lastCameraUpdate = os.clock()
 		cam.CameraType = Enum.CameraType.Scriptable
 		cam.CameraSubject = nil
 		RunService:UnbindFromRenderStep(CAMERA_BIND)
@@ -2592,10 +2594,30 @@ do
 			if not (camDir and cameraFocus and hrp.Parent) then return end
 			activeCam.CameraType = Enum.CameraType.Scriptable
 			activeCam.CameraSubject = nil
-			-- Preserve the original flight-camera follow angle: stay behind the current
-			-- flight heading while keeping the view aimed at the selected area.
-			local pos = hrp.Position - camDir * 16 + Vector3.new(0, 3, 0)
-			activeCam.CFrame = CFrame.lookAt(pos, cameraFocus)
+
+			-- Follow behind the flight heading, but smooth the camera rotation and
+			-- keep a stable world-up vector. A direct lookAt can roll/flip when the
+			-- target is nearly above or below the player or the heading changes fast.
+			local heading = camDir
+			if heading.Magnitude < 0.001 then heading = Vector3.new(0, 0, -1) end
+			heading = heading.Unit
+			local pos = hrp.Position - heading * 16 + Vector3.new(0, 3, 0)
+			local look = cameraFocus - pos
+			local flat = Vector3.new(look.X, 0, look.Z)
+			if flat.Magnitude < 0.15 then
+				flat = Vector3.new(heading.X, 0, heading.Z)
+			end
+			if flat.Magnitude < 0.001 then flat = Vector3.new(0, 0, -1) end
+			local y = math.clamp(look.Y, -flat.Magnitude * 1.8, flat.Magnitude * 1.8)
+			local stableLook = (flat + Vector3.new(0, y, 0)).Unit
+			local desired = CFrame.lookAt(pos, pos + stableLook, Vector3.yAxis)
+
+			local now = os.clock()
+			local dt = math.clamp(now - lastCameraUpdate, 1 / 240, 1 / 20)
+			lastCameraUpdate = now
+			local alpha = 1 - math.exp(-7 * dt)
+			smoothedCamera = smoothedCamera:Lerp(desired, alpha)
+			activeCam.CFrame = smoothedCamera
 		end)
 	end
 
