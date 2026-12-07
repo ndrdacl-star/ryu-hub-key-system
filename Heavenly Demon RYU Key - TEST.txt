@@ -2614,6 +2614,7 @@ do
 		local lastPos, speed, pulse, idle = hrp.Position, 50, 0, 0
 		local params, nextScan = nil, 0
 		local steer, avoiding, side, avoidTime = nil, false, rng:NextInteger(0, 1) * 2 - 1, 0
+		local avoidPoint = nil -- persistent short waypoint around the current obstruction
 		local locked = false
 
 		while alive() do
@@ -2646,19 +2647,57 @@ do
 				return true, locked and "lock" or nil
 			end
 
-			-- BT travel performs repeated spherecast scans and steers around solid map geometry.
-			-- Collision stays enabled on these trips, so the scan results correspond to real walls.
+			-- BT travel scans ahead, brakes at an obstruction, then follows a persistent
+			-- clear waypoint around it instead of aiming back through the same wall each frame.
 			local want = delta.Unit
 			if collisionAware then
 				params = params or solidFilter(RaycastParams.new())
 				local scanLength = math.clamp(dist * 0.35, 45, 120)
-				local steered, hit, newSide = steerAround(pos, want, scanLength, params, side)
-				want, avoiding, side = steered, hit, newSide
-				if want.Magnitude < 0.001 then
-					-- All candidate corridors are blocked; brake and let the next frame rescan.
-					releaseKeys()
-					RunService.Heartbeat:Wait()
-					continue
+				local scanOrigin = pos + Vector3.new(0, 28, 0)
+				local directClear = isClear(scanOrigin, want, scanLength, params, 25)
+
+				-- Drop the detour only after reaching it or when the direct corridor opens.
+				if avoidPoint then
+					local toAvoid = avoidPoint - pos
+					if toAvoid.Magnitude < 18 or directClear then
+						avoidPoint = nil
+					elseif not isClear(scanOrigin, toAvoid.Unit, math.min(toAvoid.Magnitude, scanLength), params, 25) then
+						avoidPoint = nil
+					end
+				end
+
+				if not avoidPoint and not directClear then
+					local steered, hit, newSide = steerAround(pos, want, scanLength, params, side)
+					side = newSide
+					if hit and steered.Magnitude > 0.001 then
+						-- Commit to a short detour so steering does not oscillate back into the wall.
+						avoidPoint = pos + steered * math.min(75, scanLength * 0.8)
+					else
+						-- No clear route yet: stop forward input and rescan from this position.
+						releaseKeys()
+						avoiding = true
+						RunService.Heartbeat:Wait()
+						continue
+					end
+				end
+
+				if avoidPoint then
+					local toAvoid = avoidPoint - pos
+					local detourLength = math.min(toAvoid.Magnitude, scanLength)
+					local detourClear = toAvoid.Magnitude > 0.001
+						and isClear(scanOrigin, toAvoid.Unit, detourLength, params, 25)
+					if detourClear then
+						want, avoiding = toAvoid.Unit, true
+					else
+						-- The detour itself became blocked; stop and plan a different side.
+						avoidPoint = nil
+						releaseKeys()
+						avoiding = true
+						RunService.Heartbeat:Wait()
+						continue
+					end
+				else
+					want, avoiding = delta.Unit, false
 				end
 			else
 				avoiding = false
