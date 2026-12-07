@@ -3033,7 +3033,7 @@ do
 				local isBT = target.Category == "BT"
 				local isBT10K = isBT and target.Kind == "stat" and target.SpotName == "10K BT"
 				local door = isBT and (CONFIG.FLY_DOOR_SPOTS[target.SpotName] == true or isBT10K)
-				local known = door and getPath(target.SpotName) or nil
+				local known = door and not isBT10K and getPath(target.SpotName) or nil
 				local isPrimal = target.Kind == "npc" and target.Name == "Primal"
 				local keepNpcFlight = target.Kind == "npc" and target.Name ~= "Rogue" and target.Name ~= "Slayer" and not isPrimal
 				local finalSpot = target.Kind == "npc" and chooseNpcFarmPoint(target.Position) or target.Position
