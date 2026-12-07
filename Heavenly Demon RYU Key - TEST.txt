@@ -2291,33 +2291,37 @@ do
 
 	-- { turn sideways, tilt up }, smallest change of course first
 	local AVOID_ANGLES = {
-		{ 0, 25 }, { 30, 0 }, { -30, 0 }, { 30, 25 }, { -30, 25 }, { 0, 50 },
-		{ 60, 0 }, { -60, 0 }, { 60, 35 }, { -60, 35 }, { 0, 75 },
-		{ 95, 15 }, { -95, 15 }, { 135, 35 }, { -135, 35 }, { 0, -35 },
+		-- Prefer going around the side of a wall before trying to climb.
+		{ 35, 0 }, { -35, 0 }, { 55, 0 }, { -55, 0 },
+		{ 35, 20 }, { -35, 20 }, { 70, 20 }, { -70, 20 },
+		{ 0, 35 }, { 100, 20 }, { -100, 20 }, { 140, 25 }, { -140, 25 },
+		{ 0, 60 }, { 0, -25 },
 	}
 
 	local function steerAround(pos, want, length, params, side)
-		-- Keep a 25-stud buffer from walls and solid map geometry on BT travel.
+		-- The 25-stud clearance sphere is lifted so it checks wall/overhang clearance
+		-- without treating the ground directly beneath the character as a wall.
 		local WALL_CLEARANCE = 25
-		local clear, free = isClear(pos, want, length, params, WALL_CLEARANCE)
+		local scanOrigin = pos + Vector3.new(0, WALL_CLEARANCE + 3, 0)
+		local clear = isClear(scanOrigin, want, length, params, WALL_CLEARANCE)
 		if clear then return want, false, side end
 		local flat = Vector3.new(want.X, 0, want.Z)
 		flat = flat.Magnitude > 0.001 and flat.Unit or Vector3.new(0, 0, -1)
 		local pitch = math.asin(math.clamp(want.Y, -1, 1))
-		local bestDir, bestFree = want, free
 		for _, a in ipairs(AVOID_ANGLES) do
-			-- "side" keeps picking the same way around, so it does not wobble left / right
+			-- Keep a consistent side choice to prevent left/right oscillation.
 			local turned = CFrame.Angles(0, math.rad(a[1] * side), 0):VectorToWorldSpace(flat)
-			local tilt = math.clamp(pitch + math.rad(a[2]), -1.37, 1.37)
-			local dir = turned * math.cos(tilt) + Vector3.new(0, math.sin(tilt), 0)
-			local ok, d = isClear(pos, dir, length, params, WALL_CLEARANCE)
+			local tilt = math.clamp(pitch + math.rad(a[2]), -1.20, 1.20)
+			local dir = (turned * math.cos(tilt) + Vector3.new(0, math.sin(tilt), 0)).Unit
+			local ok = isClear(scanOrigin, dir, length, params, WALL_CLEARANCE)
 			if ok then
 				if a[1] ~= 0 then side = (a[1] * side > 0) and 1 or -1 end
 				return dir, true, side
 			end
-			if d > bestFree then bestDir, bestFree = dir, d end
 		end
-		return Vector3.new(bestDir.X, bestDir.Y + 1, bestDir.Z).Unit, true, side -- boxed in: climb
+		-- No tested corridor is clear: stop pushing forward instead of blindly
+		-- climbing or continuing into the wall. flyTo will retry after re-scanning.
+		return Vector3.zero, true, side
 	end
 
 	-- move route points that landed inside terrain / buildings up into open air
@@ -2650,6 +2654,12 @@ do
 				local scanLength = math.clamp(dist * 0.35, 45, 120)
 				local steered, hit, newSide = steerAround(pos, want, scanLength, params, side)
 				want, avoiding, side = steered, hit, newSide
+				if want.Magnitude < 0.001 then
+					-- All candidate corridors are blocked; brake and let the next frame rescan.
+					releaseKeys()
+					RunService.Heartbeat:Wait()
+					continue
+				end
 			else
 				avoiding = false
 			end
