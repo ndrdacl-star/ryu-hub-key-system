@@ -43,6 +43,7 @@ local CONFIG = {
 	-- Auto Farm Stats travel: fly directly to the area instead of teleporting.
 	-- Needs flight unlocked in game (double jump). Works with keyboard or touch controls.
 	FLY_TO_STAT           = true,
+	BT_SMART_PATH_RADIUS  = 450, -- within this many studs, use ground smart-path navigation for BT stat areas instead of flying
 	FLY_LOCK_CAMERA       = true,           -- lock the camera only while travelling to the selected stat area
 	FLY_SPEED_PERCENT     = 1.5,            -- fly at this fraction of the player's own flying speed (1.0 = 100%, 1.5 = 150%)
 	FLY_SPEED             = 250,            -- fallback studs/second if the player's flying speed could not be measured
@@ -3040,6 +3041,15 @@ do
 				-- door areas: if we already stand on the walk route (inside), skip flying and walk the remaining steps
 				local steps = door and (known or CONFIG.BT_WALK_ROUTE[target.SpotName]) or nil
 				local firstStep, skipFly = 1, false
+				-- Close-range Body Toughness trips use smart ground pathfinding. Keep this
+					-- limited to BT stat destinations; every other category retains flight.
+				local useNearbyBTWalk = isBT and target.Kind == "stat" and not door
+					and (hrp.Position - finalSpot).Magnitude <= (tonumber(CONFIG.BT_SMART_PATH_RADIUS) or 450)
+				if useNearbyBTWalk then
+					skipFly = true
+					status("near BT area - smart path navigation")
+					pushLog(string.format("BT: within %d studs; using smart ground navigation", tonumber(CONFIG.BT_SMART_PATH_RADIUS) or 450))
+				end
 				if steps then
 					for k = #steps, 1, -1 do
 						if (hrp.Position - steps[k]).Magnitude <= 20 then
