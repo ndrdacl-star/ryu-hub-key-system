@@ -43,7 +43,6 @@ local CONFIG = {
 	-- Auto Farm Stats travel: fly directly to the area instead of teleporting.
 	-- Needs flight unlocked in game (double jump). Works with keyboard or touch controls.
 	FLY_TO_STAT           = true,
-	BT_SMART_PATH_RADIUS  = 450, -- within this many studs, use ground smart-path navigation for BT stat areas instead of flying
 	FLY_LOCK_CAMERA       = true,           -- lock the camera only while travelling to the selected stat area
 	FLY_SPEED_PERCENT     = 1.5,            -- fly at this fraction of the player's own flying speed (1.0 = 100%, 1.5 = 150%)
 	FLY_SPEED             = 250,            -- fallback studs/second if the player's flying speed could not be measured
@@ -2487,97 +2486,56 @@ do
 
 	local PathfindingService = game:GetService("PathfindingService")
 
-	-- Walks with bounded replanning, waypoint timeouts, obstacle checks and
-	-- stuck recovery. Keeps the existing caller API: walkSmart(hum, hrp, ...).
+	-- Walks like a player: follows a computed path, jumps over low obstacles,
+	-- steps aside and re-routes when it gets stuck.
 	local function obstacleAhead(hrp, dir)
 		local params = solidFilter(RaycastParams.new())
 		local feet = hrp.Position - Vector3.new(0, 2, 0)
 		if not workspace:Raycast(feet, dir * 3.5, params) then return false, false end
 		local overHead = workspace:Raycast(feet + Vector3.new(0, 5, 0), dir * 3.5, params)
-		return true, overHead == nil
-	end
-
-	local function walkSegmentClear(hrp, fromPosition, toPosition)
-		local offset = toPosition - fromPosition
-		if offset.Magnitude <= 0.05 then return true end
-		local params = solidFilter(RaycastParams.new())
-		local ok, hit = pcall(function()
-			return workspace:Spherecast(fromPosition, 2.5, offset, params)
-		end)
-		if not ok then
-			hit = workspace:Raycast(fromPosition, offset, params)
-		end
-		return hit == nil
+		return true, overHead == nil -- something is in the way; can it be jumped over?
 	end
 
 	local function walkSmart(hum, hrp, target, alive, tol)
 		tol = tol or 4
-		local started, replans = os.clock(), 0
+		local started, attempts = os.clock(), 0
 		local sideSign = rng:NextInteger(0, 1) * 2 - 1
-		local maxReplans, moveTimeout = 5, 8
 		local function offset()
 			local d = target - hrp.Position
 			return Vector3.new(d.X, 0, d.Z).Magnitude, math.abs(d.Y)
 		end
-
-		while alive() and hum.Health > 0 and os.clock() - started < 120 do
+		while alive() and os.clock() - started < 120 do
 			local fd, dy = offset()
 			if fd <= tol and dy < 12 then
 				hum:MoveTo(hrp.Position)
 				return true
 			end
-			if replans >= maxReplans then break end
+			attempts += 1
+			if attempts > 40 then break end
 
-			local path = PathfindingService:CreatePath({
-				AgentRadius = 2.5,
-				AgentHeight = 5,
-				AgentCanJump = true,
-				AgentCanClimb = true,
-				WaypointSpacing = 4,
-			})
-			local computed = pcall(function() path:ComputeAsync(hrp.Position, target) end)
-			local hasPath = computed and path.Status == Enum.PathStatus.Success
-			if not hasPath then
-				-- Never walk directly to the destination when pathfinding fails:
-				-- that causes the character to push into walls and obstacles.
-				path:Destroy()
-				replans += 1
-				if alive() and replans < maxReplans then task.wait(0.25) end
-				continue
-			end
-			local waypoints = path:GetWaypoints()
-
-			local blocked, currentWaypoint = false, 1
-			local conn
-			if hasPath then
-				conn = path.Blocked:Connect(function(blockedIndex)
-					-- Ignore blocked waypoints already passed by the character.
-					if blockedIndex >= currentWaypoint then blocked = true end
-				end)
+			local waypoints, blocked, conn
+			local path = PathfindingService:CreatePath({ AgentRadius = 2.5, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 5 })
+			local okc = pcall(function() path:ComputeAsync(hrp.Position, target) end)
+			if okc and path.Status == Enum.PathStatus.Success then
+				waypoints = path:GetWaypoints()
+				conn = path.Blocked:Connect(function() blocked = true end)
+			else
+				-- no route known: head straight for it, the stuck handling below finds a way around
+				waypoints = { { Position = target, Action = Enum.PathWaypointAction.Walk } }
 			end
 
-			local pathSucceeded = true
 			for idx, wp in ipairs(waypoints) do
-				currentWaypoint = idx
-				if not alive() or hum.Health <= 0 or blocked then
-					pathSucceeded = false
-					break
-				end
+				if not alive() or blocked then break end
 				if not (idx == 1 and #waypoints > 1) then
-					if idx > 1 and not walkSegmentClear(hrp, hrp.Position, wp.Position) then
-						pathSucceeded = false
-						break
-					end
 					if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
-
 					local lastP, lastProgress, jumpedAt = hrp.Position, os.clock(), 0
-					local deadline = os.clock() + moveTimeout
+					-- Issue one MoveTo per waypoint. Reissuing it every Heartbeat can
+					-- continually reset the humanoid's steering and make it pivot in place.
 					hum:MoveTo(wp.Position)
-					while alive() and hum.Health > 0 and not blocked and os.clock() < deadline do
+					while alive() and not blocked do
 						local d = wp.Position - hrp.Position
 						local flat = Vector3.new(d.X, 0, d.Z)
 						if flat.Magnitude < 3.2 then break end
-
 						if hum.FloorMaterial ~= Enum.Material.Air and flat.Magnitude > 0.1 then
 							local hit, jumpable = obstacleAhead(hrp, flat.Unit)
 							if hit and jumpable and os.clock() - jumpedAt > 0.8 then
@@ -2585,7 +2543,6 @@ do
 								jumpedAt = os.clock()
 							end
 						end
-
 						if (hrp.Position - lastP).Magnitude > 1 then
 							lastP, lastProgress = hrp.Position, os.clock()
 						end
@@ -2595,37 +2552,25 @@ do
 							jumpedAt = os.clock()
 						end
 						if stalled > 1.6 then
+							-- still stuck: step to the side, then plan a fresh route
 							local right = Vector3.new(-flat.Z, 0, flat.X)
 							right = right.Magnitude > 0.1 and right.Unit or Vector3.new(1, 0, 0)
-							hum:MoveTo(hrp.Position + right * sideSign * 9)
+							local detour = hrp.Position + right * sideSign * 9
+							hum:MoveTo(detour)
 							sideSign = -sideSign
 							local t0 = os.clock()
 							while alive() and os.clock() - t0 < 0.7 do RunService.Heartbeat:Wait() end
-							pathSucceeded = false
+							-- Stop this waypoint and compute a fresh PathfindingService route;
+							-- don't keep issuing the old target while turning around the obstacle.
+							blocked = true
 							break
 						end
 						RunService.Heartbeat:Wait()
 					end
-
-					if os.clock() >= deadline or blocked then pathSucceeded = false end
 				end
-				if not pathSucceeded then break end
 			end
-
 			if conn then conn:Disconnect() end
-			path:Destroy()
-			if pathSucceeded and alive() then
-				local fdNow, dyNow = offset()
-				if fdNow <= tol and dyNow < 12 then
-					hum:MoveTo(hrp.Position)
-					return true
-				end
-			end
-
-			replans += 1
-			if alive() and replans < maxReplans then task.wait(0.15) end
 		end
-
 		if hum.Parent then hum:MoveTo(hrp.Position) end
 		local fd, dy = offset()
 		return alive() and fd <= tol * 2 and dy < 12
@@ -3041,15 +2986,6 @@ do
 				-- door areas: if we already stand on the walk route (inside), skip flying and walk the remaining steps
 				local steps = door and (known or CONFIG.BT_WALK_ROUTE[target.SpotName]) or nil
 				local firstStep, skipFly = 1, false
-				-- Close-range Body Toughness trips use smart ground pathfinding. Keep this
-					-- limited to BT stat destinations; every other category retains flight.
-				local useNearbyBTWalk = isBT and target.Kind == "stat" and not door
-					and (hrp.Position - finalSpot).Magnitude <= (tonumber(CONFIG.BT_SMART_PATH_RADIUS) or 450)
-				if useNearbyBTWalk then
-					skipFly = true
-					status("near BT area - smart path navigation")
-					pushLog(string.format("BT: within %d studs; using smart ground navigation", tonumber(CONFIG.BT_SMART_PATH_RADIUS) or 450))
-				end
 				if steps then
 					for k = #steps, 1, -1 do
 						if (hrp.Position - steps[k]).Magnitude <= 20 then
