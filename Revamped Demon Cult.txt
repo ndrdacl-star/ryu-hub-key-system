@@ -4670,8 +4670,6 @@ local NAV_ITEMS = {
 	{ Key = "Players",        Label = "Players",        Sub = "Select, spectate and target players in this server" },
 	{ Key = "Dashboard",      Label = "Dashboard",      Sub = "Quick actions, respawn and hub controls" },
 	{ Key = "Training Spots", Label = "Training Spots", Sub = "Choose your FS, BT, MS, JF and PP locations" },
-	{ Key = "Stat Farming",   Label = "Stat Farming",   Sub = "Train stats, movement, jump and view gain estimators" },
-	{ Key = "NPC Farming",    Label = "NPC Farming",    Sub = "Select NPC targets, bring NPCs and use combat skills" },
 	{ Key = "Quest Farming",  Label = "Quest Farming",  Sub = "Automate Sath quests and recover stalled quest farming" },
 	{ Key = "Shop",           Label = "Shop",           Sub = "Demon shard packs and shop controls" },
 	{ Key = "Wiki",           Label = "Wiki",           Sub = "Skills, NPCs, training areas and progression guide" },
@@ -4746,7 +4744,9 @@ for idx, item in ipairs(NAV_ITEMS) do
 	end)
 end
 
--- Internal AFK settings page retained for compatibility, but not shown in the sidebar.
+-- Internal pages retained for shared quest/AFK controllers, but hidden from the sidebar.
+pages["Stat Farming"] = makeScrollList(pageBody, false)
+pages["NPC Farming"] = makeScrollList(pageBody, false)
 pages["AFK Farm"] = makeScrollList(pageBody, false)
 
 --// PLAYER STATS VIEWER
