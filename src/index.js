@@ -25,7 +25,7 @@ const KEY_REGEX = /^RYU-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 const USERID_REGEX = /^[0-9]{1,15}$/;
 const WORKINK_LINK_REGEX = /^https:\/\/work\.ink\/[A-Za-z0-9\/_-]+$/;
 const TOKEN_REGEX = /^[0-9a-fA-F-]{36}$/; // Work.ink tokens are UUID v4
-const LINKVERTISE_LINK = "https://link-target.net/9680800/XG42h5FG6CtP";
+const LINKVERTISE_LINK = "https://link-hub.net/9680800/Il1YnDcLb8Ep";
 const LINKVERTISE_HASH_REGEX = /^[0-9a-fA-F]{64}$/;
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -341,7 +341,7 @@ export default {
         if (request.method !== "POST") return fail(405, "Method not allowed.");
         return pathname === "/issue" ? await handleIssue(request, env) : await handleVerify(request, env);
       }
-      if (pathname === "/linkvertise") {
+      if (pathname === "/linkvertise" || pathname === "/linkvertise-v2") {
         if (request.method !== "GET") return fail(405, "Method not allowed.");
         return await handleLinkvertise(request, env);
       }
