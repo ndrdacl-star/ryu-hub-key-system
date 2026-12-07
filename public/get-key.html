@@ -96,7 +96,7 @@ if(!response.ok||!data||data.success!==true||typeof data.pasteUrl!=="string")thr
 const destination=new URL(data.pasteUrl);
 if(destination.protocol!=="https:")throw new Error("The key server returned an unsafe link.");
 const host=destination.hostname.toLowerCase();
-const allowed=provider==="workink"?(host==="work.ink"||host.endsWith(".work.ink")):(host==="link-target.net"||host==="linkvertise.com"||host.endsWith(".linkvertise.com"));
+const allowed=provider==="workink"?(host==="work.ink"||host.endsWith(".work.ink")):(host==="link-target.net"||host==="link-hub.net"||host==="linkvertise.com"||host.endsWith(".linkvertise.com"));
 if(!allowed)throw new Error("The returned link does not match your selected provider.");
 message("choose-message","Opening "+(provider==="workink"?"Work.ink":"Linkvertise")+". Complete the steps, copy your key, then return here to verify it.","success");
 window.location.assign(destination.href);
