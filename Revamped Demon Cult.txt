@@ -68,9 +68,9 @@ local CONFIG = {
 	-- 1B / 100B / 10T BT: fly to BT_FLY_POINT, land, then walk the steps in order up to the selected area
 	BT_FLY_POINT          = Vector3.new(-166, 291, 920),
 	BT_WALK_ROUTE         = {
-		["1B BT"]   = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-244, 287, 981) },
-		["100B BT"] = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-265, 287, 980), Vector3.new(-265, 281, 990) },
-		["10T BT"]  = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-265, 287, 980), Vector3.new(-265, 281, 990), Vector3.new(-268, 281, 1007) },
+		["1B BT"]   = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-245, 287, 976) },
+		["100B BT"] = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-265, 287, 980), Vector3.new(-266, 281, 992) },
+		["10T BT"]  = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-265, 287, 980), Vector3.new(-266, 281, 992), Vector3.new(-267, 281, 1004) },
 	},
 	AUTO_FARM_MS          = false, -- Movement Speed (fires Add_MS_Request)
 	AUTO_FARM_JF          = false, -- Jump Force (fires Add_JF_Request)
@@ -140,14 +140,14 @@ local CONFIG = {
 
 	-- All farming locations (shown in Location tab)
 	ALL_LOCATIONS         = {
-		{ Name = "100 BT",          Group = "BT",      CFrame = CFrame.new(365, 250, -447) },
-		{ Name = "10K BT",          Group = "BT",      CFrame = CFrame.new(357, 264, -490) },
-		{ Name = "100K BT",         Group = "BT",      CFrame = CFrame.new(1635, 260, 2248) },
-		{ Name = "1M BT",           Group = "BT",      CFrame = CFrame.new(-2305, 976, 1074) },
-		{ Name = "10M BT",          Group = "BT",      CFrame = CFrame.new(-2018, 714, -1868) },
-		{ Name = "1B BT",           Group = "BT",      CFrame = CFrame.new(-244, 287, 981) },
-		{ Name = "100B BT",         Group = "BT",      CFrame = CFrame.new(-265, 281, 990) },
-		{ Name = "10T BT",          Group = "BT",      CFrame = CFrame.new(-268, 281, 1007) },
+		{ Name = "100 BT",          Group = "BT",      CFrame = CFrame.new(367, 250, -447) },
+		{ Name = "10K BT",          Group = "BT",      CFrame = CFrame.new(358, 264, -493) },
+		{ Name = "100K BT",         Group = "BT",      CFrame = CFrame.new(1635, 259, 2247) },
+		{ Name = "1M BT",           Group = "BT",      CFrame = CFrame.new(-2300, 977, 1070) },
+		{ Name = "10M BT",          Group = "BT",      CFrame = CFrame.new(-2048, 714, -1901) },
+		{ Name = "1B BT",           Group = "BT",      CFrame = CFrame.new(-245, 287, 976) },
+		{ Name = "100B BT",         Group = "BT",      CFrame = CFrame.new(-266, 281, 992) },
+		{ Name = "10T BT",          Group = "BT",      CFrame = CFrame.new(-267, 281, 1004) },
 		{ Name = "Crystal (FS)",    Group = "FS",      CFrame = CFrame.new(-2276, 1943, 1058) },
 		{ Name = "1B FS",           Group = "FS",      CFrame = CFrame.new(1176, 4789, -2292) },
 		{ Name = "100B FS",         Group = "FS",      CFrame = CFrame.new(1382, 9274, 1646) },
@@ -168,14 +168,14 @@ local CONFIG = {
 
 	-- Auto Farm Stats options (searchable dropdown)
 	STAT_OPTIONS          = {
-		{ Name = "Body Toughness • 100 BT",  Category = "BT",  SpotName = "100 BT",  Position = Vector3.new(365, 250, -447) },
-		{ Name = "Body Toughness • 10K BT",  Category = "BT",  SpotName = "10K BT",  Position = Vector3.new(357, 264, -490) },
-		{ Name = "Body Toughness • 100K BT", Category = "BT",  SpotName = "100K BT", Position = Vector3.new(1635, 260, 2248) },
-		{ Name = "Body Toughness • 1M BT",   Category = "BT",  SpotName = "1M BT",   Position = Vector3.new(-2305, 976, 1074) },
-		{ Name = "Body Toughness • 10M BT",  Category = "BT",  SpotName = "10M BT",  Position = Vector3.new(-2018, 714, -1868) },
-		{ Name = "Body Toughness • 1B BT",   Category = "BT",  SpotName = "1B BT",   Position = Vector3.new(-244, 287, 981) },
-		{ Name = "Body Toughness • 100B BT", Category = "BT",  SpotName = "100B BT", Position = Vector3.new(-265, 281, 990) },
-		{ Name = "Body Toughness • 10T BT",  Category = "BT",  SpotName = "10T BT",  Position = Vector3.new(-268, 281, 1007) },
+		{ Name = "Body Toughness • 100 BT",  Category = "BT",  SpotName = "100 BT",  Position = Vector3.new(367, 250, -447) },
+		{ Name = "Body Toughness • 10K BT",  Category = "BT",  SpotName = "10K BT",  Position = Vector3.new(358, 264, -493) },
+		{ Name = "Body Toughness • 100K BT", Category = "BT",  SpotName = "100K BT", Position = Vector3.new(1635, 259, 2247) },
+		{ Name = "Body Toughness • 1M BT",   Category = "BT",  SpotName = "1M BT",   Position = Vector3.new(-2300, 977, 1070) },
+		{ Name = "Body Toughness • 10M BT",  Category = "BT",  SpotName = "10M BT",  Position = Vector3.new(-2048, 714, -1901) },
+		{ Name = "Body Toughness • 1B BT",   Category = "BT",  SpotName = "1B BT",   Position = Vector3.new(-245, 287, 976) },
+		{ Name = "Body Toughness • 100B BT", Category = "BT",  SpotName = "100B BT", Position = Vector3.new(-266, 281, 992) },
+		{ Name = "Body Toughness • 10T BT",  Category = "BT",  SpotName = "10T BT",  Position = Vector3.new(-267, 281, 1004) },
 		{ Name = "Fist Strength • Stone",     Category = "FS",  SpotName = "Stone",   Position = Vector3.new(408, 272, 984) },
 		{ Name = "Fist Strength • Crystal",   Category = "FS",  SpotName = "Crystal", Position = Vector3.new(-2276, 1943, 1058) },
 		{ Name = "Fist Strength • 1B FS",     Category = "FS",  SpotName = "1B FS",   Position = Vector3.new(1176, 4789, -2292) },
