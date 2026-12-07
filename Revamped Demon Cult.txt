@@ -71,7 +71,8 @@ local CONFIG = {
 	-- BT door areas: fly to their entrance/staging point, land, then walk the steps in order up to the selected area
 	BT_FLY_POINT          = Vector3.new(-166, 291, 920),
 	BT_WALK_ROUTE         = {
-		["100 BT"]  = { Vector3.new(409, 249, -430), Vector3.new(367, 249, -434) },
+		["100 BT"]  = { Vector3.new(409, 249, -430), Vector3.new(366, 250, -446) },
+		["10K BT"]  = { Vector3.new(409, 249, -430), Vector3.new(366, 250, -446) },
 		["1B BT"]   = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-245, 287, 976) },
 		["100B BT"] = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-265, 287, 980), Vector3.new(-266, 281, 992) },
 		["10T BT"]  = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-265, 287, 980), Vector3.new(-266, 281, 992), Vector3.new(-267, 281, 1004) },
@@ -3030,14 +3031,15 @@ do
 				end
 
 				local isBT = target.Category == "BT"
-				local door = isBT and CONFIG.FLY_DOOR_SPOTS[target.SpotName] == true
+				local isBT10K = isBT and target.Kind == "stat" and target.SpotName == "10K BT"
+				local door = isBT and (CONFIG.FLY_DOOR_SPOTS[target.SpotName] == true or isBT10K)
 				local known = door and getPath(target.SpotName) or nil
 				local isPrimal = target.Kind == "npc" and target.Name == "Primal"
 				local keepNpcFlight = target.Kind == "npc" and target.Name ~= "Rogue" and target.Name ~= "Slayer" and not isPrimal
 				local finalSpot = target.Kind == "npc" and chooseNpcFarmPoint(target.Position) or target.Position
 				-- Primal uses a high-side staging point, then lands and walks to a fresh nearby farm point.
 				local primalStage = Vector3.new(1233, 241, -1840)
-				local approach = door and (target.SpotName == "100 BT" and CONFIG.BT_100_ENTRANCE or target.SpotName == "100K BT" and CONFIG.BT_100K_ENTRANCE or CONFIG.BT_FLY_POINT) or (isPrimal and primalStage or finalSpot)
+				local approach = door and (target.SpotName == "100 BT" and CONFIG.BT_100_ENTRANCE or target.SpotName == "10K BT" and CONFIG.BT_100_ENTRANCE or target.SpotName == "100K BT" and CONFIG.BT_100K_ENTRANCE or CONFIG.BT_FLY_POINT) or (isPrimal and primalStage or finalSpot)
 				local HOVER = Vector3.new(0, 5, 0)
 				-- Normal destinations: stop 25 studs above the set position, then disable flight and drop down.
 				-- The 1B / 100B / 10T BT door route and Primal staging keep their dedicated approach heights.
@@ -3226,7 +3228,7 @@ do
 					end
 				end
 
-				-- 100 BT: walk from the entrance to the nearby staging point, then make a short tween onto the farm spot.
+				-- 100 BT: walk from its entrance to the nearby staging point, then make a short tween onto the farm spot.
 				if target.Kind == "stat" and target.SpotName == "100 BT" and alive() then
 					status("tweening to 100 BT area")
 					local tween = TweenService:Create(hrp, TweenInfo.new(0.8, Enum.EasingStyle.Linear), { CFrame = CFrame.new(finalSpot) })
@@ -3235,6 +3237,29 @@ do
 					while alive() and tween.PlaybackState == Enum.PlaybackState.Playing and os.clock() - tweenStart < 1.2 do task.wait(0.05) end
 					if not alive() then tween:Cancel(); return end
 					if tween.PlaybackState == Enum.PlaybackState.Playing then tween:Cancel() end
+				elseif isBT10K and alive() then
+					status("activating flight for 10K BT approach")
+					if not startFlight(hum, hrp, alive) then
+						if alive() then pushLog("BT 10K: could not reactivate flight after the entrance walk") end
+						return
+					end
+					status("slowly approaching 10K BT area")
+					local tween = TweenService:Create(hrp, TweenInfo.new(5, Enum.EasingStyle.Linear), { CFrame = CFrame.new(finalSpot) })
+					tween:Play()
+					local tweenStart = os.clock()
+					while alive() and tween.PlaybackState == Enum.PlaybackState.Playing and os.clock() - tweenStart < 5.5 do task.wait(0.05) end
+					if not alive() then tween:Cancel(); return end
+					if tween.PlaybackState == Enum.PlaybackState.Playing then tween:Cancel() end
+					releaseKeys()
+					if not unfly(hum, hrp, alive) then
+						if alive() then pushLog("BT 10K: could not land after the slow approach") end
+						return
+					end
+					stopCamera()
+					local cam = workspace.CurrentCamera
+					cam.CameraType = Enum.CameraType.Custom
+					cam.CameraSubject = hum
+					oldCamType = nil
 				end
 
 				-- only now, flight is off and we are standing on the spot: equip the tool
