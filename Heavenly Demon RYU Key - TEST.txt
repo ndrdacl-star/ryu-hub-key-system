@@ -2279,9 +2279,10 @@ do
 		return params
 	end
 
-	local function isClear(from, dir, length, params)
+	local function isClear(from, dir, length, params, clearance)
+		local radius = clearance or CONFIG.FLY_AVOID_RADIUS
 		local ok, hit = pcall(function()
-			return workspace:Spherecast(from, CONFIG.FLY_AVOID_RADIUS, dir * length, params)
+			return workspace:Spherecast(from, radius, dir * length, params)
 		end)
 		if not ok then hit = workspace:Raycast(from, dir * length, params) end
 		if hit then return false, hit.Distance end
@@ -2296,7 +2297,9 @@ do
 	}
 
 	local function steerAround(pos, want, length, params, side)
-		local clear, free = isClear(pos, want, length, params)
+		-- Keep a 25-stud buffer from walls and solid map geometry on BT travel.
+		local WALL_CLEARANCE = 25
+		local clear, free = isClear(pos, want, length, params, WALL_CLEARANCE)
 		if clear then return want, false, side end
 		local flat = Vector3.new(want.X, 0, want.Z)
 		flat = flat.Magnitude > 0.001 and flat.Unit or Vector3.new(0, 0, -1)
@@ -2307,7 +2310,7 @@ do
 			local turned = CFrame.Angles(0, math.rad(a[1] * side), 0):VectorToWorldSpace(flat)
 			local tilt = math.clamp(pitch + math.rad(a[2]), -1.37, 1.37)
 			local dir = turned * math.cos(tilt) + Vector3.new(0, math.sin(tilt), 0)
-			local ok, d = isClear(pos, dir, length, params)
+			local ok, d = isClear(pos, dir, length, params, WALL_CLEARANCE)
 			if ok then
 				if a[1] ~= 0 then side = (a[1] * side > 0) and 1 or -1 end
 				return dir, true, side
