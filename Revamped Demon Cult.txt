@@ -58,7 +58,7 @@ local CONFIG = {
 	FLY_CAM_TILT          = 110,             -- fastest the camera may tilt up / down (degrees per second)
 	FLY_WALK_SPEED        = 32,             -- walking speed while recording / following a door path
 	FLY_DOOR_JUMP         = 25,             -- a gap this big between path points means the door teleported you
-	FLY_DOOR_SPOTS        = { ["100 BT"] = true, ["1B BT"] = true, ["100B BT"] = true, ["10T BT"] = true }, -- walk in through the BT entrance
+	FLY_DOOR_SPOTS        = { ["100 BT"] = true, ["100K BT"] = true, ["1B BT"] = true, ["100B BT"] = true, ["10T BT"] = true }, -- special BT entrances
 	FLY_LOCK_AT           = 0.8,            -- once this fraction of the trip is flown the camera locks onto the area
 	FLY_TWEEN_RANGE       = { 15, 30 },     -- studs from the area where the flight stops and a smooth tween takes over
 	FLY_TO_NPC            = true,           -- Auto Farm NPC flies to the spot instead of teleporting
@@ -66,6 +66,7 @@ local CONFIG = {
 	NPC_DEATH_WAIT        = { 5, 15 },      -- random seconds to wait after dying before flying back to the NPC spot
 	BT_ENTRANCE           = Vector3.new(-247, 291, 940), -- entrance for the high-tier BT areas behind the door
 	BT_100_ENTRANCE       = Vector3.new(409, 249, -430), -- entrance for the 100 BT area
+	BT_100K_ENTRANCE      = Vector3.new(1560, 254, 2226), -- entrance for the 100K BT area
 	-- BT door areas: fly to their entrance/staging point, land, then walk the steps in order up to the selected area
 	BT_FLY_POINT          = Vector3.new(-166, 291, 920),
 	BT_WALK_ROUTE         = {
@@ -3033,7 +3034,7 @@ do
 				local finalSpot = target.Kind == "npc" and chooseNpcFarmPoint(target.Position) or target.Position
 				-- Primal uses a high-side staging point, then lands and walks to a fresh nearby farm point.
 				local primalStage = Vector3.new(1233, 241, -1840)
-				local approach = door and (target.SpotName == "100 BT" and CONFIG.BT_100_ENTRANCE or CONFIG.BT_FLY_POINT) or (isPrimal and primalStage or finalSpot)
+				local approach = door and (target.SpotName == "100 BT" and CONFIG.BT_100_ENTRANCE or target.SpotName == "100K BT" and CONFIG.BT_100K_ENTRANCE or CONFIG.BT_FLY_POINT) or (isPrimal and primalStage or finalSpot)
 				local HOVER = Vector3.new(0, 5, 0)
 				-- Normal destinations: stop 25 studs above the set position, then disable flight and drop down.
 				-- The 1B / 100B / 10T BT door route and Primal staging keep their dedicated approach heights.
@@ -3143,7 +3144,16 @@ do
 					if not (dropReached and alive()) then return end
 				end
 
-				-- flyTo now reaches the actual destination; no final CFrame tween/snap.
+				-- 100K BT: fly to its entrance, keep flight active, then tween directly to the saved farm position.
+				if target.Kind == "stat" and target.SpotName == "100K BT" and alive() then
+					status("tweening to 100K BT area")
+					local tween = TweenService:Create(hrp, TweenInfo.new(0.8, Enum.EasingStyle.Linear), { CFrame = CFrame.new(finalSpot) })
+					tween:Play()
+					local tweenStart = os.clock()
+					while alive() and tween.PlaybackState == Enum.PlaybackState.Playing and os.clock() - tweenStart < 1.2 do task.wait(0.05) end
+					if not alive() then tween:Cancel(); return end
+					if tween.PlaybackState == Enum.PlaybackState.Playing then tween:Cancel() end
+				end
 				status("reached destination")
 
 				-- unfly: toggle flight off until the game really stopped flying, then wait until we stand on the ground
