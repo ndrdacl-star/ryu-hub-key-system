@@ -2745,7 +2745,7 @@ do
 			if CONFIG.FLY_LOCK_CAMERA == false then
 				-- camera stays free: move only the character toward the goal (steering around obstacles)
 				local driveSpeed = flyBaseSpeed and (flyBaseSpeed * CONFIG.FLY_SPEED_PERCENT) or CONFIG.FLY_SPEED
-				local btSpeedScale = collisionAware and 0.5 or 1
+				local btSpeedScale = collisionAware and 0.5 or 1 -- BT entrance flight is capped at half normal speed
 				local stepLen = math.min(driveSpeed * btSpeedScale * dt, math.max(0, dist - gRadius * 0.5))
 				local newPos = pos + want * stepLen
 				local faceFlat = Vector3.new(want.X, 0, want.Z)
@@ -2940,18 +2940,12 @@ do
 				-- Other BT areas: fly just above the spot, drop down and walk the rest.
 				local approach = target.Position
 				if door then
-					-- Choose the closest supplied BT landing point for the selected 1B/100B/10T area.
-					local nearestDistance = math.huge
-					for _, point in ipairs(CONFIG.BT_FLY_POINTS) do
-						local distance = (target.Position - point).Magnitude
-						if distance < nearestDistance then
-							nearestDistance = distance
-							approach = point
-						end
-					end
+					-- 1B / 100B / 10T BT must stop at the entrance waypoint the user supplied,
+					-- then land and pathfind on foot to the selected area's exact position.
+					approach = CONFIG.BT_ENTRANCE
 				end
-				local HOVER = Vector3.new(0, 5, 0) -- arrive just above the staging point before disabling flight
-				local flyGoal = door and (approach + HOVER) or (isBT and (approach + Vector3.new(0, 20, 0)) or (target.Position + HOVER))
+				local HOVER = Vector3.new(0, 5, 0) -- non-door destinations arrive just above the spot
+				local flyGoal = door and approach or (isBT and (approach + Vector3.new(0, 20, 0)) or (target.Position + HOVER))
 
 				-- These three BT areas always fly to the selected staging point first.
 				-- Do not reuse old recorded door-route points to bypass the landing step.
