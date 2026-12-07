@@ -69,7 +69,7 @@ local CONFIG = {
 	-- BT door areas: fly to their entrance/staging point, land, then walk the steps in order up to the selected area
 	BT_FLY_POINT          = Vector3.new(-166, 291, 920),
 	BT_WALK_ROUTE         = {
-		["100 BT"]  = { Vector3.new(409, 249, -430), Vector3.new(367, 250, -447) },
+		["100 BT"]  = { Vector3.new(409, 249, -430), Vector3.new(367, 249, -434) },
 		["1B BT"]   = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-245, 287, 976) },
 		["100B BT"] = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-265, 287, 980), Vector3.new(-266, 281, 992) },
 		["10T BT"]  = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-265, 287, 980), Vector3.new(-266, 281, 992), Vector3.new(-267, 281, 1004) },
@@ -3202,6 +3202,17 @@ do
 						if alive() then pushLog("Fly: could not walk to " .. target.SpotName) end
 						return
 					end
+				end
+
+				-- 100 BT: walk from the entrance to the nearby staging point, then make a short tween onto the farm spot.
+				if target.Kind == "stat" and target.SpotName == "100 BT" and alive() then
+					status("tweening to 100 BT area")
+					local tween = TweenService:Create(hrp, TweenInfo.new(0.8, Enum.EasingStyle.Linear), { CFrame = CFrame.new(finalSpot) })
+					tween:Play()
+					local tweenStart = os.clock()
+					while alive() and tween.PlaybackState == Enum.PlaybackState.Playing and os.clock() - tweenStart < 1.2 do task.wait(0.05) end
+					if not alive() then tween:Cancel(); return end
+					if tween.PlaybackState == Enum.PlaybackState.Playing then tween:Cancel() end
 				end
 
 				-- only now, flight is off and we are standing on the spot: equip the tool
