@@ -48,7 +48,7 @@ local CONFIG = {
 	FLY_SPEED             = 250,            -- fallback studs/second if the player's flying speed could not be measured
 	FLY_TOGGLE_KEY        = Enum.KeyCode.Space, -- double-tapped to start / stop flying
 	FLY_SPAWN_WAIT        = { 1.5, 3.5 },   -- random pause (seconds) before taking off
-	FLY_CRUISE_HEIGHT     = { 180, 350 },    -- random studs above the higher of start / destination
+	FLY_CRUISE_HEIGHT     = 224,             -- studs above the selected area for normal area travel
 	FLY_WAYPOINTS         = { 1, 2 },       -- random number of bends in the route (long flat trips only)
 	FLY_SIDE_SPREAD       = 0.12,           -- how far a bend may swing sideways (fraction of the distance)
 	FLY_MAX_SIDE          = 150,            -- ...but never more than this many studs
@@ -2981,7 +2981,7 @@ do
 				local HOVER = Vector3.new(0, 5, 0)
 				-- Normal destinations: stop 25 studs above the set position, then disable flight and drop down.
 				-- The 1B / 100B / 10T BT door route and Primal staging keep their dedicated approach heights.
-				local flyGoal = (door or isPrimal) and (approach + HOVER) or (approach + Vector3.new(0, 25, 0))
+				local flyGoal = (door or isPrimal) and (approach + HOVER) or (approach + Vector3.new(0, CONFIG.FLY_CRUISE_HEIGHT, 0))
 
 				-- door areas: if we already stand on the walk route (inside), skip flying and walk the remaining steps
 				local steps = door and (known or CONFIG.BT_WALK_ROUTE[target.SpotName]) or nil
