@@ -2842,11 +2842,13 @@ do
 				local door = isBT and CONFIG.FLY_DOOR_SPOTS[target.SpotName] == true
 				local known = door and getPath(target.SpotName) or nil
 				local finalSpot = target.Position
-				-- 1B / 100B / 10T BT: fly to the spot outside the door, tween in to the selected area, then unfly.
+				-- 1B / 100B / 10T BT: fly high above the outside staging point, land there,
+				-- then walk the existing entrance route. Staying above the wall avoids getting wedged against it.
 				-- Other BT areas: fly just above the spot, drop down and walk the rest.
 				local approach = door and CONFIG.BT_FLY_POINT or target.Position
 				local HOVER = Vector3.new(0, 5, 0) -- stop a few studs above the spot: flight stays detectable, we drop onto it
-				local flyGoal = door and (approach + HOVER) or (isBT and (approach + Vector3.new(0, 20, 0)) or (target.Position + HOVER))
+				local BT_DOOR_AIR_HEIGHT = 100
+				local flyGoal = door and (approach + Vector3.new(0, BT_DOOR_AIR_HEIGHT, 0)) or (isBT and (approach + Vector3.new(0, 20, 0)) or (target.Position + HOVER))
 
 				-- door areas: if we already stand on the walk route (inside), skip flying and walk the remaining steps
 				local steps = door and CONFIG.BT_WALK_ROUTE[target.SpotName] or nil
