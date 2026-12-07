@@ -7771,8 +7771,8 @@ end
 do
 	local page = pages["Auto Farm"]
 	local categories = {
-		{ Key = "FS",  Title = "Fist Strength",   Symbol = "拳", Description = "Choose the FS training area to farm." },
-		{ Key = "BT",  Title = "Body Toughness",  Symbol = "盾", Description = "Choose the BT training area to farm." },
+		{ Key = "FS",  Title = "Fist Strength",   Symbol = "✊", Description = "Choose the FS training area to farm." },
+		{ Key = "BT",  Title = "Body Toughness",  Symbol = "🛡", Description = "Choose the BT training area to farm." },
 		{ Key = "PSY", Title = "Psychic",         Symbol = "✦", Description = "Choose the PSY training area to farm." },
 	}
 	local selectedByCategory = {}
