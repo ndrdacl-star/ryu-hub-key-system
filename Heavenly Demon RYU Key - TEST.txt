@@ -66,7 +66,7 @@ local CONFIG = {
 	NPC_DEATH_WAIT        = { 5, 15 },      -- random seconds to wait after dying before flying back to the NPC spot
 	BT_ENTRANCE           = Vector3.new(-247, 291, 940), -- BT areas behind the door: land here, then walk in
 	-- 1B / 100B / 10T BT: fly to BT_FLY_POINT, land, then walk the steps in order up to the selected area
-	BT_FLY_POINT          = Vector3.new(-166, 291, 920),
+	BT_FLY_POINT          = Vector3.new(-183, 557, 923),
 	BT_WALK_ROUTE         = {
 		["1B BT"]   = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-244, 287, 981) },
 		["100B BT"] = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-265, 287, 980), Vector3.new(-265, 281, 990) },
@@ -2842,13 +2842,12 @@ do
 				local door = isBT and CONFIG.FLY_DOOR_SPOTS[target.SpotName] == true
 				local known = door and getPath(target.SpotName) or nil
 				local finalSpot = target.Position
-				-- 1B / 100B / 10T BT: fly high above the outside staging point, land there,
-				-- then walk the existing entrance route. Staying above the wall avoids getting wedged against it.
+				-- 1B / 100B / 10T BT: fly to the supplied high staging position, drop down,
+				-- then pathfind on foot directly to the selected area's coordinates.
 				-- Other BT areas: fly just above the spot, drop down and walk the rest.
 				local approach = door and CONFIG.BT_FLY_POINT or target.Position
-				local HOVER = Vector3.new(0, 5, 0) -- stop a few studs above the spot: flight stays detectable, we drop onto it
-				local BT_DOOR_AIR_HEIGHT = 100
-				local flyGoal = door and (approach + Vector3.new(0, BT_DOOR_AIR_HEIGHT, 0)) or (isBT and (approach + Vector3.new(0, 20, 0)) or (target.Position + HOVER))
+				local HOVER = Vector3.new(0, 5, 0) -- arrive just above the staging point before disabling flight
+				local flyGoal = door and (approach + HOVER) or (isBT and (approach + Vector3.new(0, 20, 0)) or (target.Position + HOVER))
 
 				-- door areas: if we already stand on the walk route (inside), skip flying and walk the remaining steps
 				local steps = door and CONFIG.BT_WALK_ROUTE[target.SpotName] or nil
@@ -2938,19 +2937,17 @@ do
 				oldCamType = nil
 				end
 
-				if door and steps then
-					-- walk the route step by step; walkSmart jumps over obstacles and re-routes when stuck
-					for k = firstStep, #steps do
-						status(string.format("walking %d/%d", k, #steps))
-						local okWalk = walkSmart(hum, hrp, steps[k], alive, 3)
-						if not okWalk and alive() then
-							pushLog(string.format("Walk: step %d blocked, trying again", k))
-							okWalk = walkSmart(hum, hrp, steps[k], alive, 4)
-						end
-						if not okWalk then
-							if alive() then pushLog("Fly: could not walk to " .. target.SpotName) end
-							return
-						end
+				if door then
+					-- From the high BT staging point, land first, then walk/pathfind to the exact area position.
+					status("walking to " .. target.SpotName)
+					local okWalk = walkSmart(hum, hrp, finalSpot, alive, 3)
+					if not okWalk and alive() then
+						pushLog("Walk: area path blocked, trying again")
+						okWalk = walkSmart(hum, hrp, finalSpot, alive, 4)
+					end
+					if not okWalk then
+						if alive() then pushLog("Fly: could not walk to " .. target.SpotName) end
+						return
 					end
 				elseif isBT and not door then
 					status("walking")
