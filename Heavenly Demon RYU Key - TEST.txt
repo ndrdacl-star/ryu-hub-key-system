@@ -2865,25 +2865,15 @@ do
 				local HOVER = Vector3.new(0, 5, 0) -- arrive just above the staging point before disabling flight
 				local flyGoal = door and (approach + HOVER) or (isBT and (approach + Vector3.new(0, 20, 0)) or (target.Position + HOVER))
 
-				-- door areas: if we already stand on the walk route (inside), skip flying and walk the remaining steps
-				local steps = door and CONFIG.BT_WALK_ROUTE[target.SpotName] or nil
-				local firstStep, skipFly = 1, false
-				if steps then
-					for k = #steps, 1, -1 do
-						if (hrp.Position - steps[k]).Magnitude <= 20 then
-							firstStep, skipFly = k + 1, true
-							break
-						end
-					end
-				end
-
+				-- These three BT areas always fly to the selected staging point first.
+				-- Do not reuse old recorded door-route points to bypass the landing step.
 				if (hrp.Position - finalSpot).Magnitude <= 20 then
 					finish(finalSpot)
 					finished = true
 					return
 				end
 
-				if not skipFly then
+				do
 				hum:UnequipTools() -- nothing in hand while flying
 				status("taking off")
 				if not startFlight(hum, hrp, alive) then
