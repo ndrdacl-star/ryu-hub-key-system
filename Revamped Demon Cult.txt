@@ -738,6 +738,8 @@ local selectedNpcIndex = 1
 CONFIG._RYU_MULTI_NPC_STATE = { enabled = false, indices = { 8, 7, 6 }, slot = 1, noTargetAt = nil, knownNPCs = {} }
 local selectedStatIndex = 1
 local statFarmEnabled = false
+local autoFarmToggleSetters = {}
+local autoFarmActiveCategory = nil
 
 -- Death Training state (BT ladder). All runtime fields live in this one table.
 local DT = {
@@ -4702,6 +4704,8 @@ local NAV_ITEMS = {
 	{ Key = "Player Stats",   Label = "Player Stats",   Sub = "View replicated stats for players in this server" },
 	{ Key = "Players",        Label = "Players",        Sub = "Select, spectate and target players in this server" },
 	{ Key = "Dashboard",      Label = "Dashboard",      Sub = "Quick actions, respawn and hub controls" },
+	{ Key = "Auto Farm",      Label = "Auto Farm",      Sub = "Choose FS, BT and PSY training areas and toggle farming" },
+	{ Key = "NPC Farm",       Label = "NPC Farm",       Sub = "NPC farming controls will be added later" },
 	{ Key = "Training Spots", Label = "Training Spots", Sub = "Choose your FS, BT, MS, JF and PP locations" },
 	{ Key = "Quest Farming",  Label = "Quest Farming",  Sub = "Automate Sath quests and recover stalled quest farming" },
 	{ Key = "Shop",           Label = "Shop",           Sub = "Demon shard packs and shop controls" },
@@ -7731,6 +7735,12 @@ DT.statLbl = statStatusLbl
 
 QUEST_API.setStatFarm = function(on)
 	statFarmEnabled = on == true
+	if not statFarmEnabled then
+		autoFarmActiveCategory = nil
+		for _, setter in pairs(autoFarmToggleSetters) do
+			pcall(setter, false, true)
+		end
+	end
 	if statFarmEnabled and DT.enabled and DT.setEnabled then
 		DT.setEnabled(false, true)
 	end
@@ -7754,6 +7764,102 @@ QUEST_API.selectStat = function(idx)
 	statStatusLbl.Text = opt.Name .. (statFarmEnabled and " (ON)" or " (OFF)")
 	applySelectedStat(statFarmEnabled)
 	pushLog("Stat Target -> " .. opt.Name)
+end
+
+--// AUTO FARM TAB (FS / BT / PSY)
+-- Each stat keeps its own selected area. Only one stat farm runs at a time.
+do
+	local page = pages["Auto Farm"]
+	local categories = {
+		{ Key = "FS",  Title = "Fist Strength",   Symbol = "拳", Description = "Choose the FS training area to farm." },
+		{ Key = "BT",  Title = "Body Toughness",  Symbol = "盾", Description = "Choose the BT training area to farm." },
+		{ Key = "PSY", Title = "Psychic",         Symbol = "✦", Description = "Choose the PSY training area to farm." },
+	}
+	local selectedByCategory = {}
+	local optionsByCategory = {}
+
+	for order, category in ipairs(categories) do
+		local options = {}
+		local initial = 1
+		for globalIndex, opt in ipairs(CONFIG.STAT_OPTIONS) do
+			if opt.Category == category.Key then
+				table.insert(options, opt)
+				if globalIndex == selectedStatIndex then
+					initial = #options
+				end
+				if not selectedByCategory[category.Key] then
+					selectedByCategory[category.Key] = globalIndex
+				end
+			end
+		end
+		optionsByCategory[category.Key] = options
+		if options[initial] then
+			for globalIndex, opt in ipairs(CONFIG.STAT_OPTIONS) do
+				if opt == options[initial] then
+					selectedByCategory[category.Key] = globalIndex
+					break
+				end
+			end
+		end
+
+		makeSearchDropdownRow(
+			page,
+			(order - 1) * 2 + 1,
+			category.Symbol,
+			category.Title .. " Area",
+			category.Description,
+			function() return optionsByCategory[category.Key] end,
+			initial,
+			function(_, selectedOption)
+				if not selectedOption then return end
+				for globalIndex, opt in ipairs(CONFIG.STAT_OPTIONS) do
+					if opt == selectedOption then
+						selectedByCategory[category.Key] = globalIndex
+						if autoFarmActiveCategory == category.Key and statFarmEnabled then
+							QUEST_API.selectStat(globalIndex)
+						end
+						pushLog(category.Title .. " area -> " .. selectedOption.SpotName)
+						break
+					end
+				end
+			end
+		)
+
+		local _, setCategoryToggle = makeToggleRow(
+			page,
+			(order - 1) * 2 + 2,
+			category.Symbol,
+			"Auto Farm " .. category.Key,
+			"Enable or stop " .. category.Title .. " farming at the selected area.",
+			false,
+			function(enabled)
+				if enabled then
+					if autoFarmActiveCategory and autoFarmActiveCategory ~= category.Key then
+						local previousSetter = autoFarmToggleSetters[autoFarmActiveCategory]
+						if previousSetter then pcall(previousSetter, false, true) end
+					end
+					local globalIndex = selectedByCategory[category.Key]
+					if not globalIndex then
+						pushLog("No " .. category.Key .. " training area is available")
+						return
+					end
+					QUEST_API.selectStat(globalIndex)
+					if not statFarmEnabled then
+						QUEST_API.setStatFarm(true)
+					end
+					autoFarmActiveCategory = category.Key
+					pushLog("Auto Farm " .. category.Key .. ": ON")
+				else
+					if autoFarmActiveCategory == category.Key then
+						QUEST_API.setStatFarm(false)
+						autoFarmActiveCategory = nil
+					end
+					pushLog("Auto Farm " .. category.Key .. ": OFF")
+				end
+			end
+		)
+		autoFarmToggleSetters[category.Key] = setCategoryToggle
+	end
 end
 
 local _, setAutoBestArea = makeToggleRow(statsPage, 10, "⬆", "Auto Best Area",
