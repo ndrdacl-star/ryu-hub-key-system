@@ -2457,7 +2457,7 @@ do
 		return true, overHead == nil -- something is in the way; can it be jumped over?
 	end
 
-	local function walkSmart(hum, hrp, target, alive, tol)
+	local function walkSmart(hum, hrp, target, alive, tol, requirePath)
 		tol = tol or 4
 		local started, attempts = os.clock(), 0
 		local sideSign = rng:NextInteger(0, 1) * 2 - 1
@@ -2481,7 +2481,12 @@ do
 				waypoints = path:GetWaypoints()
 				conn = path.Blocked:Connect(function() blocked = true end)
 			else
-				-- no route known: head straight for it, the stuck handling below finds a way around
+				-- For the three deep BT areas, never fall back to a straight-line MoveTo through walls.
+				if requirePath then
+					pushLog("Walk: no clear path found; rescanning")
+					task.wait(0.25)
+					continue
+				end
 				waypoints = { { Position = target, Action = Enum.PathWaypointAction.Walk } }
 			end
 
@@ -2592,7 +2597,7 @@ do
 	-- lock = { target, lockDist, tweenDist }: once the character is within lockDist of the area (about 80% of the
 	-- trip flown) the remaining route points are dropped, the camera locks straight onto the area and the flight
 	-- ends tweenDist studs away (15-30) so a tween can finish the job. Returns true, "lock" in that case.
-	local function flyTo(hrp, goal, radius, alive, passThrough, lock)
+	local function flyTo(hrp, goal, radius, alive, passThrough, lock, collisionAware)
 		local look = camDir or workspace.CurrentCamera.CFrame.LookVector
 		local yaw = math.atan2(-look.X, -look.Z)
 		local pitch = math.asin(math.clamp(look.Y, -0.98, 0.98))
@@ -2634,9 +2639,17 @@ do
 				return true, locked and "lock" or nil
 			end
 
-			-- Keep a stable heading straight at the current target. Temporary noclip
-			-- prevents walls/buildings from causing repeated obstacle-avoidance detours.
+			-- BT travel performs repeated spherecast scans and steers around solid map geometry.
+			-- Collision stays enabled on these trips, so the scan results correspond to real walls.
 			local want = delta.Unit
+			if collisionAware then
+				params = params or solidFilter(RaycastParams.new())
+				local scanLength = math.clamp(dist * 0.35, 45, 120)
+				local steered, hit, newSide = steerAround(pos, want, scanLength, params, side)
+				want, avoiding, side = steered, hit, newSide
+			else
+				avoiding = false
+			end
 			if locked and not avoiding then
 				-- locked on: the camera points straight at the area, no sideways swinging
 				aim = clampDir(aim:Lerp(delta.Unit, math.min(1, dt * 14)), aim)
@@ -2880,8 +2893,9 @@ do
 					if alive() then pushLog("Fly: could not start flying (is flight unlocked?)") end
 					return
 				end
-				-- Enable noclip only after the game's double-jump flight has activated.
-				startTravelNoclip()
+				-- Keep collision enabled for 1B/100B/10T BT so the scanner can detect walls.
+				-- Other destinations retain their existing travel collision behavior.
+				if not door then startTravelNoclip() end
 				oldCamType = workspace.CurrentCamera.CameraType
 				if target.Kind ~= "npc" and CONFIG.FLY_LOCK_CAMERA ~= false then
 					startCamera(hrp)
@@ -2903,7 +2917,7 @@ do
 				while i <= #route and alive() do
 					status(string.format("flying %d/%d", i, #route))
 					local last = i == #route
-					local done, mode = flyTo(hrp, route[i], last and lock.tweenDist or 30, alive, not last, lock)
+					local done, mode = flyTo(hrp, route[i], last and lock.tweenDist or 30, alive, not last, lock, door)
 					if done then
 						if mode == "lock" or last then
 							reached = true
@@ -2946,10 +2960,10 @@ do
 				if door then
 					-- From the high BT staging point, land first, then walk/pathfind to the exact area position.
 					status("walking to " .. target.SpotName)
-					local okWalk = walkSmart(hum, hrp, finalSpot, alive, 3)
+					local okWalk = walkSmart(hum, hrp, finalSpot, alive, 3, true)
 					if not okWalk and alive() then
 						pushLog("Walk: area path blocked, trying again")
-						okWalk = walkSmart(hum, hrp, finalSpot, alive, 4)
+						okWalk = walkSmart(hum, hrp, finalSpot, alive, 4, true)
 					end
 					if not okWalk then
 						if alive() then pushLog("Fly: could not walk to " .. target.SpotName) end
