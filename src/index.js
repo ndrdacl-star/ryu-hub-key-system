@@ -268,7 +268,7 @@ async function handleVerify(request, env) {
     let shared;
     try { shared = JSON.parse(sharedRaw); } catch { return fail(401, "Key rejected: invalid or expired."); }
     const now = Date.now();
-    if (!shared || Number(shared.expiresAt) <= now) {
+    if (!shared || shared.type !== "weekly" || !Number.isFinite(Number(shared.expiresAt)) || Number(shared.expiresAt) <= now) {
       await env.RYU_KEYS.delete(`shared:${key}`);
       return fail(401, "Key rejected: invalid or expired.");
     }
