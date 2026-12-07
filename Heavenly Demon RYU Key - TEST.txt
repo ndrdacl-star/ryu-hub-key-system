@@ -64,7 +64,7 @@ local CONFIG = {
 	FLY_TO_NPC            = true,           -- Auto Farm NPC flies to the spot instead of teleporting
 	INVISIBILITY          = true,           -- after respawning, fire the Invisibility skill when heading back to the spot
 	NPC_DEATH_WAIT        = { 5, 15 },      -- random seconds to wait after dying before flying back to the NPC spot
-	BT_ENTRANCE           = Vector3.new(-247, 291, 940), -- BT areas behind the door: land here, then walk in
+	BT_ENTRANCE           = Vector3.new(-192, 372, 885), -- 1B / 100B / 10T BT entrance: stop here, land, then walk to the selected area
 	-- 1B / 100B / 10T BT: fly to BT_FLY_POINT, land, then walk the steps in order up to the selected area
 	BT_FLY_POINTS         = {
 		Vector3.new(-456, 270, 815),
