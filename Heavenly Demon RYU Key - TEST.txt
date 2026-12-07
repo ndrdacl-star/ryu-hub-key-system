@@ -2686,7 +2686,8 @@ do
 			if CONFIG.FLY_LOCK_CAMERA == false then
 				-- camera stays free: move only the character toward the goal (steering around obstacles)
 				local driveSpeed = flyBaseSpeed and (flyBaseSpeed * CONFIG.FLY_SPEED_PERCENT) or CONFIG.FLY_SPEED
-				local stepLen = math.min(driveSpeed * dt, math.max(0, dist - gRadius * 0.5))
+				local btSpeedScale = collisionAware and 0.5 or 1
+				local stepLen = math.min(driveSpeed * btSpeedScale * dt, math.max(0, dist - gRadius * 0.5))
 				local newPos = pos + want * stepLen
 				local faceFlat = Vector3.new(want.X, 0, want.Z)
 				if faceFlat.Magnitude < 0.05 then faceFlat = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z) end
@@ -2696,7 +2697,9 @@ do
 				idle = 0
 			else
 				-- tap instead of hold when close, so fast flyers do not overshoot
-				pulse += math.clamp(dist / math.max(1, speed * 0.4), 0.15, 1)
+				-- BT staging flights use half forward-input duty cycle to reduce travel speed.
+				local btSpeedScale = collisionAware and 0.5 or 1
+				pulse += math.clamp(dist / math.max(1, speed * 0.4), 0.15, 1) * btSpeedScale
 				local press = pulse >= 1
 				if press then pulse -= 1 end
 				-- do not push on while the camera still points into something close
@@ -2906,9 +2909,9 @@ do
 					if alive() then pushLog("Fly: could not start flying (is flight unlocked?)") end
 					return
 				end
-				-- Keep collision enabled for 1B/100B/10T BT so the scanner can detect walls.
-				-- Other destinations retain their existing travel collision behavior.
-				if not door then startTravelNoclip() end
+				-- Never disable character collisions during any BT trip.
+				-- BT navigation depends on real wall/floor collisions while scanning and steering.
+				if not isBT then startTravelNoclip() end
 				oldCamType = workspace.CurrentCamera.CameraType
 				if target.Kind ~= "npc" and CONFIG.FLY_LOCK_CAMERA ~= false then
 					startCamera(hrp)
