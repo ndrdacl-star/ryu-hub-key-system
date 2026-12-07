@@ -27,6 +27,9 @@ end
 
 local QUEST_API = {}
 
+-- Runtime Set Pos overrides for BT areas and the shared high-tier gray-door entrance.
+local BT_SET_POS = {}
+
 local CONFIG = {
 	TITLE                 = "Demonic Sect",
 	SUBTITLE              = "Hub",
@@ -3037,9 +3040,14 @@ do
 				local isPrimal = target.Kind == "npc" and target.Name == "Primal"
 				local keepNpcFlight = target.Kind == "npc" and target.Name ~= "Rogue" and target.Name ~= "Slayer" and not isPrimal
 				local finalSpot = target.Kind == "npc" and chooseNpcFarmPoint(target.Position) or target.Position
+				-- A Set Pos saved in the Auto Farm tab overrides the default BT destination.
+				if isBT and target.Kind == "stat" and BT_SET_POS[target.SpotName] then
+					finalSpot = BT_SET_POS[target.SpotName]
+				end
 				-- Primal uses a high-side staging point, then lands and walks to a fresh nearby farm point.
 				local primalStage = Vector3.new(1233, 241, -1840)
-				local approach = door and (target.SpotName == "100 BT" and CONFIG.BT_100_ENTRANCE or target.SpotName == "10K BT" and CONFIG.BT_100_ENTRANCE or target.SpotName == "100K BT" and CONFIG.BT_100K_ENTRANCE or CONFIG.BT_FLY_POINT) or (isPrimal and primalStage or finalSpot)
+				local sharedBTEntrance = BT_SET_POS.__SHARED_DOOR or CONFIG.BT_ENTRANCE
+				local approach = door and (target.SpotName == "100 BT" and CONFIG.BT_100_ENTRANCE or target.SpotName == "10K BT" and CONFIG.BT_100_ENTRANCE or target.SpotName == "100K BT" and CONFIG.BT_100K_ENTRANCE or sharedBTEntrance) or (isPrimal and primalStage or finalSpot)
 				local HOVER = Vector3.new(0, 5, 0)
 				-- Normal destinations: stop 25 studs above the set position, then disable flight and drop down.
 				-- The 1B / 100B / 10T BT door route and Primal staging keep their dedicated approach heights.
@@ -7300,6 +7308,42 @@ do
 		QUEST_API.toggleFlyPathRecord(function(on)
 			recordBtn.Text = on and "Stop" or "Record"
 		end)
+	end)
+end
+
+-- BT Set Pos controls: save the selected BT area's destination or the shared gray-door entrance.
+do
+	local _, setAreaPosBtn = makeActionRow(statsPage, 7, "◎", "Set BT Area Position",
+		"Stand at the selected BT training spot and save its exact position for this session.",
+		"Set Pos", nil)
+	setAreaPosBtn.MouseButton1Click:Connect(function()
+		local opt = getSelectedStatOption()
+		if not opt or opt.Category ~= "BT" then
+			pushLog("BT Set Pos: select a Body Toughness area first")
+			return
+		end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp then
+			pushLog("BT Set Pos: character position is unavailable")
+			return
+		end
+		BT_SET_POS[opt.SpotName] = hrp.Position
+		pushLog("BT Set Pos saved for " .. opt.SpotName .. " -> " .. tostring(hrp.Position))
+	end)
+
+	local _, setDoorPosBtn = makeActionRow(statsPage, 8, "🚪", "Set Shared BT Gray Door",
+		"Stand just inside the gray doorway shared by 1B, 100B and 10T, then save it.",
+		"Set Door", nil)
+	setDoorPosBtn.MouseButton1Click:Connect(function()
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp then
+			pushLog("BT entrance: character position is unavailable")
+			return
+		end
+		BT_SET_POS.__SHARED_DOOR = hrp.Position
+		pushLog("Shared BT gray-door entrance saved -> " .. tostring(hrp.Position))
 	end)
 end
 
