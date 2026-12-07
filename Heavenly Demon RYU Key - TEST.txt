@@ -66,7 +66,7 @@ local CONFIG = {
 	NPC_DEATH_WAIT        = { 5, 15 },      -- random seconds to wait after dying before flying back to the NPC spot
 	BT_ENTRANCE           = Vector3.new(-247, 291, 940), -- BT areas behind the door: land here, then walk in
 	-- 1B / 100B / 10T BT: fly to BT_FLY_POINT, land, then walk the steps in order up to the selected area
-	BT_FLY_POINT          = Vector3.new(-183, 557, 923),
+	BT_FLY_POINT          = Vector3.new(-192, 372, 885),
 	BT_WALK_ROUTE         = {
 		["1B BT"]   = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-244, 287, 981) },
 		["100B BT"] = { Vector3.new(-243, 291, 939), Vector3.new(-246, 290, 965), Vector3.new(-265, 287, 980), Vector3.new(-265, 281, 990) },
