@@ -280,6 +280,23 @@ async function handleVerify(request, env) {
     return fail(401, "Key rejected: invalid, expired or already used.");
   }
 
+  // Weekly shared keys remain redeemable by unlimited Roblox accounts until their fixed expiry.
+  // Each account receives its own 7-day access period; redeeming never consumes the shared key.
+  let storedRecord = null;
+  try { storedRecord = JSON.parse(stored); } catch { /* legacy single-use key */ }
+  if (storedRecord && storedRecord.weekly === true) {
+    const keyExpiresAt = Number(storedRecord.expiresAt);
+    if (!Number.isFinite(keyExpiresAt) || keyExpiresAt <= Date.now()) {
+      return fail(401, "Key rejected: invalid or expired.");
+    }
+    const activatedAt = Date.now();
+    const expiresAt = activatedAt + 7 * 24 * 60 * 60 * 1000;
+    await env.RYU_KEYS.put(`access:${userId}`, JSON.stringify({
+      activatedAt, expiresAt, key, weekly: true
+    }), { expirationTtl: 7 * 24 * 60 * 60 });
+    return json({ success: true, permanent: false, expiresAt, shared: true, keyExpiresAt });
+  }
+
   const now = Date.now();
   const expiresAt = now + KEY_TTL_SECONDS * 1000;
   await Promise.all([
