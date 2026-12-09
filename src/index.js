@@ -8,6 +8,7 @@
 //                         permanent keys (KV "perm:RYU-...", value "unbound") are never consumed
 //   GET  /admin/list   -> list UserId statuses            (Authorization: Bearer <ADMIN_KEY>)
 //   POST /admin/set    -> { userId, status, note? }       (Authorization: Bearer <ADMIN_KEY>)
+//   POST /admin/issue-weekly-key -> create reusable 7-day key (Authorization: Bearer <ADMIN_KEY>)
 //                         status: "active" | "blocked" | "remove"
 // Everything else is served from ./public (the dashboard).
 //
@@ -17,7 +18,8 @@
 //   Secret         PASTEBIN_API_DEV_KEY    (only used when WORKINK_LINK is not set)
 //   Secret         WORKINK_LINK            (optional) e.g. https://work.ink/1234/ryu-hub
 //   Secret         WORKINK_LINK_ID         (optional but recommended) numeric id of that link
-const KEY_TTL_SECONDS = 24 * 60 * 60; // key redemption window and access duration are each 24 hours
+const KEY_TTL_SECONDS = 24 * 60 * 60; // existing temporary key redemption window and access duration
+const WEEK_TTL_SECONDS = 7 * 24 * 60 * 60; // reusable weekly key lifetime and per-account access duration
 const ISSUE_COOLDOWN_SECONDS = 60;    // one /issue per IP per minute (KV minimum TTL is 60)
 const VERIFY_RETRY_SECONDS = 120;
 const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 chars, no 0/O/1/I
@@ -259,6 +261,29 @@ async function handleVerify(request, env) {
     return json({ success: true, permanent: true });
   }
 
+  // Weekly shared key: redeemable by unlimited distinct Roblox accounts until its 7-day creation expiry.
+  // Each account may redeem it once and receives 7 days of access from that redemption.
+  const sharedRaw = await env.RYU_KEYS.get(`shared:${key}`);
+  if (sharedRaw !== null) {
+    let shared;
+    try { shared = JSON.parse(sharedRaw); } catch { return fail(401, "Key rejected: invalid or expired."); }
+    const now = Date.now();
+    if (!shared || shared.type !== "weekly" || !Number.isFinite(Number(shared.expiresAt)) || Number(shared.expiresAt) <= now) {
+      await env.RYU_KEYS.delete(`shared:${key}`);
+      return fail(401, "Key rejected: invalid or expired.");
+    }
+    const redemptionKey = `shared-used:${key}:${userId}`;
+    if (await env.RYU_KEYS.get(redemptionKey)) {
+      return fail(403, "This weekly key has already been redeemed by this account.");
+    }
+    const expiresAt = now + WEEK_TTL_SECONDS * 1000;
+    await Promise.all([
+      env.RYU_KEYS.put(redemptionKey, String(now), { expirationTtl: WEEK_TTL_SECONDS }),
+      env.RYU_KEYS.put(`access:${userId}`, JSON.stringify({ activatedAt: now, expiresAt, key, type: "weekly" }), { expirationTtl: WEEK_TTL_SECONDS }),
+    ]);
+    return json({ success: true, permanent: false, expiresAt, weekly: true });
+  }
+
   // Prevent a consumed temporary key from being redeemed by a different account.
   const usedRaw = await env.RYU_KEYS.get(`used:${key}`);
   if (usedRaw) {
@@ -311,6 +336,14 @@ async function handleVerify(request, env) {
 async function handleAdmin(request, env, pathname) {
   if (!(await isAdmin(request, env))) return fail(401, "Unauthorized.");
   if (!env.RYU_KEYS) return fail(500, "Storage is not configured.");
+  if (pathname === "/admin/issue-weekly-key") {
+    if (request.method !== "POST") return fail(405, "Method not allowed.");
+    const key = generateKey();
+    const createdAt = Date.now();
+    const expiresAt = createdAt + WEEK_TTL_SECONDS * 1000;
+    await env.RYU_KEYS.put(`shared:${key}`, JSON.stringify({ createdAt, expiresAt, type: "weekly" }), { expirationTtl: WEEK_TTL_SECONDS });
+    return json({ success: true, key, createdAt, expiresAt, userLimit: null, accessDurationSeconds: WEEK_TTL_SECONDS });
+  }
   if (pathname === "/admin/list") {
     if (request.method !== "GET") return fail(405, "Method not allowed.");
     const users = [];
