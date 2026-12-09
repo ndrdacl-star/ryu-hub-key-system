@@ -1,73 +1,129 @@
--- TestFlight (Script, put in ServerScriptService next to FlightNavigation)
--- Press Play. Change SCENARIO to run a different test.
+-- TestFlight.server.lua
+-- Place this Script in ServerScriptService beside StandaloneNavigation.
+-- Set SCENARIO to: open, building, gap, sealed, popup, or cancel.
+-- This test creates a temporary R6 NPC and a simple test course in Workspace.
 
-local SCENARIO = "building" -- "open" | "building" | "popup" | "gap" | "sealed"
-
+local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
-local Flight = require(ServerScriptService:WaitForChild("FlightNavigation"))
 
-local START = Vector3.new(0, 30, 0)
-local DESTINATION = Vector3.new(0, 30, -260)
+local SCENARIO = "building"
+local START = Vector3.new(0, 6, 0)
+local DESTINATION = Vector3.new(0, 6, -150)
 
-local function block(name, size, position, color)
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Anchored = true
-	part.Size = size
-	part.Position = position
-	part.Color = color or Color3.fromRGB(120, 120, 130)
-	part.Parent = Workspace
-	return part
+local Navigation = require(ServerScriptService:WaitForChild("StandaloneNavigation"))
+local CONFIG = {
+    Speed = 12,
+    AgentRadius = 2,
+    AgentHeight = 5,
+    AgentCanJump = true,
+    AgentCanClimb = true,
+    WaypointSpacing = 4,
+    ArrivalDistance = 4,
+    MoveTimeout = 12,
+    MaxReplans = 6,
+    ReplanDelay = 0.4,
+    ObstacleDetectionDistance = 12,
+    ObstacleCastRadius = 1.5,
+}
+
+local old = Workspace:FindFirstChild("NavigationTestScene")
+if old then old:Destroy() end
+local scene = Instance.new("Folder")
+scene.Name = "NavigationTestScene"
+scene.Parent = Workspace
+
+local function makePart(name, size, position, color, canCollide)
+    local part = Instance.new("Part")
+    part.Name = name
+    part.Anchored = true
+    part.Size = size
+    part.Position = position
+    part.Color = color or Color3.fromRGB(115, 120, 130)
+    part.CanCollide = canCollide ~= false
+    part.Parent = scene
+    return part
 end
+
+-- Large floor keeps the test rig on a predictable navigable surface.
+makePart("Ground", Vector3.new(420, 2, 420), Vector3.new(0, -1, -70),
+    Color3.fromRGB(80, 125, 80), true)
 
 if SCENARIO == "building" then
-	block("Building", Vector3.new(60, 80, 20), Vector3.new(0, 40, -130))
+    makePart("Building", Vector3.new(52, 30, 20), Vector3.new(0, 14, -75))
 elseif SCENARIO == "gap" then
-	-- 30-stud gap: too narrow for 24 studs of clearance on each side
-	block("WallLeft", Vector3.new(60, 80, 4), Vector3.new(-45, 40, -130))
-	block("WallRight", Vector3.new(60, 80, 4), Vector3.new(45, 40, -130))
+    -- Two walls leave a 12-stud passage between them.
+    makePart("LeftWall", Vector3.new(60, 24, 4), Vector3.new(-36, 11, -75))
+    makePart("RightWall", Vector3.new(60, 24, 4), Vector3.new(36, 11, -75))
 elseif SCENARIO == "sealed" then
-	local c = DESTINATION
-	block("North", Vector3.new(88, 60, 4), Vector3.new(c.X, 30, c.Z - 42))
-	block("South", Vector3.new(88, 60, 4), Vector3.new(c.X, 30, c.Z + 42))
-	block("East", Vector3.new(4, 60, 88), Vector3.new(c.X + 42, 30, c.Z))
-	block("West", Vector3.new(4, 60, 88), Vector3.new(c.X - 42, 30, c.Z))
-	block("Roof", Vector3.new(88, 4, 88), Vector3.new(c.X, 62, c.Z)).Transparency = 0.6
+    local c = DESTINATION
+    makePart("North", Vector3.new(44, 22, 4), c + Vector3.new(0, 5, -24))
+    makePart("South", Vector3.new(44, 22, 4), c + Vector3.new(0, 5, 24))
+    makePart("East", Vector3.new(4, 22, 44), c + Vector3.new(24, 5, 0))
+    makePart("West", Vector3.new(4, 22, 44), c + Vector3.new(-24, 5, 0))
+elseif SCENARIO == "popup" then
+    -- Inserted while the NPC is already travelling.
+elseif SCENARIO == "cancel" then
+    -- Navigation is cancelled after a short delay.
+elseif SCENARIO ~= "open" then
+    error("Unknown SCENARIO: " .. tostring(SCENARIO))
 end
 
-local marker = block("DestinationMarker", Vector3.new(2, 2, 2), DESTINATION,
-	Color3.fromRGB(255, 220, 0))
-marker.CanCollide = false
-marker.CanQuery = false
+local marker = makePart("DestinationMarker", Vector3.new(3, 0.5, 3),
+    DESTINATION - Vector3.new(0, 2.5, 0), Color3.fromRGB(255, 220, 0), false)
 
--- A simple test flyer. It is created at the start point and only ever moved by physics.
-local drone = Instance.new("Model")
-drone.Name = "TestFlyer"
-local root = Instance.new("Part")
-root.Name = "HumanoidRootPart"
-root.Size = Vector3.new(4, 5, 4)
-root.Position = START
-root.Color = Color3.fromRGB(60, 140, 255)
-root.Parent = drone
-drone.PrimaryPart = root
-
-local navigator = Flight.new()
-drone.Parent = Workspace
-navigator:_attach(drone, root) -- hold position while the scene loads
-
-root.Touched:Connect(function(other)
-	if other.CanCollide then warn("COLLISION with", other:GetFullName()) end
+local description = Instance.new("HumanoidDescription")
+local rig
+local ok, result = pcall(function()
+    return Players:CreateHumanoidModelFromDescriptionAsync(description, Enum.HumanoidRigType.R6)
 end)
+if ok then
+    rig = result
+else
+    error("Could not create test R6 rig: " .. tostring(result))
+end
+rig.Name = "NavigationTestNPC"
+rig.Parent = scene
+rig:PivotTo(CFrame.new(START))
 
-task.wait(3)
+local humanoid = rig:FindFirstChildOfClass("Humanoid")
+local root = rig:FindFirstChild("HumanoidRootPart")
+assert(humanoid and root and root:IsA("BasePart"),
+    "Generated test rig must contain Humanoid and HumanoidRootPart")
+root:SetNetworkOwner(nil)
+
+local navigator = Navigation.new(CONFIG)
+local started, startReason = navigator:Start(rig, DESTINATION)
+assert(started, "Navigation failed to start: " .. tostring(startReason))
+print("[NavigationTest] Started scenario:", SCENARIO)
 
 if SCENARIO == "popup" then
-	task.delay(2.5, function()
-		block("PopupWall", Vector3.new(70, 80, 4), Vector3.new(0, 40, -150))
-		print("[Test] wall spawned")
-	end)
+    task.delay(3, function()
+        if scene.Parent then
+            makePart("AppearingWall", Vector3.new(58, 28, 5),
+                Vector3.new(0, 13, -90), Color3.fromRGB(180, 70, 70))
+            print("[NavigationTest] Obstacle appeared during travel")
+        end
+    end)
+elseif SCENARIO == "cancel" then
+    task.delay(2, function()
+        navigator:Stop()
+        print("[NavigationTest] Cancellation requested")
+    end)
 end
 
-local ok, reason = navigator:flyTo(drone, DESTINATION)
-print("[Test]", SCENARIO, ok, reason, "distance left:", (root.Position - DESTINATION).Magnitude)
+local deadline = os.clock() + 90
+while navigator:IsRunning() and os.clock() < deadline do
+    task.wait(0.25)
+end
+if navigator:IsRunning() then
+    navigator:Stop()
+    warn("[NavigationTest] Timed out; navigator stopped")
+end
+
+local success, reason = navigator:GetLastResult()
+print("[NavigationTest] Finished:", success, reason,
+    "distance remaining:", (root.Position - DESTINATION).Magnitude)
+
+navigator:Destroy()
+-- Keep the scene visible for inspection. Delete NavigationTestScene to reset.
